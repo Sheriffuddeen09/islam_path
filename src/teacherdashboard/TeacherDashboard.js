@@ -9,7 +9,8 @@ import { Home, LayoutDashboard, Library, Lock, PlusSquare, Users, FilePlus, Clip
   Star, MessageSquare,
   Projector,
   Video, Clipboard,
-MessageCircle} from "lucide-react";
+MessageCircle,
+UserCheck2Icon} from "lucide-react";
 import ProfilePage from "./AdminProfile";
 import TeacherLiveRequests from "./TeacherRequest";
 import CreateAssignment from "../assignment/CreateAssignment";
@@ -43,6 +44,7 @@ import AcceptedTeacher from "../pages/mentor/AcceptedTeacher";
 import AssignmentLibrary from "../assignment/AssignmentLibrary";
 import ExamLibrary from "../exam/ExamLibrary";
 import MyQuestionPage from "../components/MyQuestionPage";
+import AuthorDashboard from "../pages/Author/AuthorDashboard";
 
 export default function TeacherDashboardLayout({onProfileCompleted, chats, handlePostCreated, user, setUser, teachers, setTeachers,
         image, setImage, postComments, setPostComments, loading, setLoading, showUsersPopup, setShowUsersPopup,
@@ -379,7 +381,7 @@ useEffect(() => {
   { id: 17, label: "Product List", icon: Clipboard },
   {
       id: 18,
-      label: "",
+      label: "Promote Product Visibility",
       icon: BarChart3,
       path: "/dashboard/product-visibility",
   },
@@ -392,7 +394,7 @@ useEffect(() => {
   { id: 21, label: "Saved Order", icon: Bookmark, showcount: true },
 ];
 
-  // Menu items for Comment 2
+
   const defaultMenu = [
   { id: 31, label: "Create Product", icon: FilePlus },
   { id: 32, label: "Product List", icon: Clipboard },
@@ -400,7 +402,7 @@ useEffect(() => {
   { id: 34, label: "Saved Order", icon: Bookmark, showcount: true },
   {
       id: 35,
-      label: "",
+      label: "Promote Product Visibility",
       icon: BarChart3,
       path: "/dashboard/product-visibility",
   },
@@ -712,7 +714,7 @@ const upgradeRequiredMenuIds = [
                     Live Video
                   </li>
 
-                    {authUser?.upgrade?.status === "approved" &&(
+                    {authUser?.upgrade?.status === "approved" && authUser.upgrade.profile_type === "question_page" && (
                   <li
                 onClick={() => {handleVisible(51);  handleOpenModel(); }}
                 className={`flex items-center gap-2 p-2 rounded-lg text-sm font-semibold cursor-pointer ${
@@ -725,6 +727,21 @@ const upgradeRequiredMenuIds = [
                       Manage Questions
                   </li>
               )}
+
+              {authUser?.upgrade?.status === "approved" &&  authUser.upgrade.profile_type === "author" && (
+                  <li
+                onClick={() => {handleVisible(52);  handleOpenModel(); }}
+                className={`flex items-center gap-2 p-2 rounded-lg text-sm font-semibold cursor-pointer ${
+                  visible === 52
+                    ? "bg-gray-500 text-white"
+                : "bg-transparent hover:bg-gray-500 hover:text-gray-100"
+                }`}
+              >
+                      <UserCheck2Icon size={18} />
+                      Author Create Profile
+                  </li>
+              )}
+              
           </ul>
         <div className="relative">
 
@@ -894,22 +911,22 @@ const upgradeRequiredMenuIds = [
                           {/* PRODUCT VISIBILITY - DEFAULT MENU */}
                           {item.id === 35 && (
                               <Link
-                                  className="text-[var(--text-color)] relative right-5"
+                                  className="text-[var(--text-color)]"
                                   to="/dashboard/product-visibility"
                                   onClick={(e) => e.stopPropagation()}
                               >
-                                  Promote Product Visibility
+                                  
                               </Link>
                           )}
 
                           {/* PRODUCT VISIBILITY - TEACHER MENU */}
                           {item.id === 18 && !requiresUpgrade && (
                               <Link
-                                  className="text-[var(--text-color)] relative right-5"
+                                  className="text-[var(--text-color)]"
                                   to="/dashboard/product-visibility"
                                   onClick={(e) => e.stopPropagation()}
                               >
-                                  Promote Product Visibility
+                                  
                               </Link>
                           )}
                       </li>
@@ -1068,7 +1085,7 @@ const upgradeRequiredMenuIds = [
                     Live Video
                   </li>
 
-                    {authUser?.upgrade?.status === "approved" && (
+                    {authUser?.upgrade?.status === "approved" &&  authUser.upgrade.profile_type === "question_page" && (
                   <li
                 onClick={() => {handleVisible(51);  handleOpenModel(); }}
                 className={`flex items-center gap-2 p-2 rounded-lg text-sm font-semibold cursor-pointer ${
@@ -1079,6 +1096,20 @@ const upgradeRequiredMenuIds = [
               >
                       <MessageCircle size={18} />
                       Manage Questions
+                  </li>
+              )}
+
+              {authUser?.upgrade?.status === "approved" &&  authUser.upgrade.profile_type === "author" && (
+                  <li
+                onClick={() => {handleVisible(52);  handleOpenModel(); }}
+                className={`flex items-center gap-2 p-2 rounded-lg text-sm font-semibold cursor-pointer ${
+                  visible === 52
+                    ? "bg-gray-500 text-white"
+                : "bg-transparent hover:bg-gray-500 hover:text-gray-100"
+                }`}
+              >
+                      <UserCheck2Icon size={18} />
+                      Author Create Profile
                   </li>
               )}
           </ul>
@@ -1250,22 +1281,22 @@ const upgradeRequiredMenuIds = [
                           {/* PRODUCT VISIBILITY - DEFAULT MENU */}
                           {item.id === 35 && (
                               <Link
-                                  className="text-[var(--text-color)] relative right-12"
+                                  className="text-[var(--text-color)]"
                                   to="/dashboard/product-visibility"
                                   onClick={(e) => e.stopPropagation()}
                               >
-                                  Promote Product Visibility
+                                  
                               </Link>
                           )}
 
                           {/* PRODUCT VISIBILITY - TEACHER MENU */}
                           {item.id === 18 && !requiresUpgrade && (
                               <Link
-                                  className="text-[var(--text-color)] relative right-12"
+                                  className="text-[var(--text-color)]"
                                   to="/dashboard/product-visibility"
                                   onClick={(e) => e.stopPropagation()}
                               >
-                                  Promote Product Visibility
+                                   
                               </Link>
                           )}
                       </li>
@@ -1307,6 +1338,8 @@ const upgradeRequiredMenuIds = [
           handleEdit={handleEdit}
           handleClose={handleClose}
           handleUpdate={handleUpdate} 
+          setShowUpgradeModal={setShowUpgradeModal}
+          showUpgradeModal={showUpgradeModal}
         />
         </div>
 
@@ -1314,6 +1347,9 @@ const upgradeRequiredMenuIds = [
         <MyQuestionPage />
         </div>
 
+        <div className={`${visible === 52 ? 'block' : 'hidden'}`}>
+          <AuthorDashboard />
+          </div>
         
 
         <div className={`${visible === 5 ? 'block' : 'hidden'}`}>

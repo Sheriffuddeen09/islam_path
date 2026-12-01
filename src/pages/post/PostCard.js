@@ -13,7 +13,6 @@ import { MessageCircle, X, Check, Send,  BadgeCheck,
     Globe,
     BookOpen,
     BriefcaseBusiness, } from "lucide-react";
-import { Repost } from "./Repost";
 import EmojiPicker from "emoji-picker-react";
 import LiveViewer from "../../live/LiveViewer";
 
@@ -22,7 +21,7 @@ import LiveViewer from "../../live/LiveViewer";
 export default function PostCard({ post, setPosts, image, setImage, postComments, setPostComments, 
   loading, setLoading, newComment, setNewComment, emojiList, setEmojiList,
 showEmoji, setShowEmoji, messageOpen, setMessageOpen, chats, setChats, commentsByPost, setCommentsByPost, reelUsers,
-openUserReels, video, setVideo }) {
+openUserReels, video, setVideo, followedUserIds, setFollowedUserIds, followIdsLoaded,  }) {
 
   const {user} = useAuth()
   const {user: currentUser} = useAuth();
@@ -40,9 +39,8 @@ openUserReels, video, setVideo }) {
   const [sending, setSending] = useState(false);
   const [currentPost, setCurrentPost] = useState(post);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [followedUserIds, setFollowedUserIds] = useState([]);
-  const [followIdsLoaded, setFollowIdsLoaded] = useState(false);
   const [followLoadingId, setFollowLoadingId] = useState(null);
+  
   const postRef = useRef();
   
   const { user: authUser } = useAuth();
@@ -84,15 +82,32 @@ const hasMedia = post.media?.some(
   (media) => media.type === "image" || media.type === "video"
 );
 
-// Different limits depending on whether there is media
-const contentLimit = hasMedia ? 200 : 560;
+const isQuestionPagePost =
+    post.user?.upgrade?.profile_type === "question_page" &&
+    post.user?.upgrade?.status === "approved";
 
-const shouldShowMore = text.length > contentLimit;
+const approvedQuestions = isQuestionPagePost
+    ? post.user?.approved_questions || []
+    : [];
+
+const hasApprovedAnswers = approvedQuestions.some(
+    item => item.answer?.trim()
+);
+
+// Avoid showing the answer twice as normal post content.
+const contentToDisplay = hasApprovedAnswers
+    ? ""
+    : text || post.content || "";
+
+const contentLimit = hasMedia ? 200 : 450;
+
+const shouldShowMore =
+    contentToDisplay.length > contentLimit;
 
 const displayedText =
-  shouldShowMore && !showFullText
-    ? text.substring(0, contentLimit) + "..."
-    : text;
+    shouldShowMore && !showFullText
+        ? contentToDisplay.slice(0, contentLimit) + "..."
+        : contentToDisplay;
 
 
 const shareUrl = `${window.location.origin}/post/${post?.id}`;
@@ -546,51 +561,29 @@ const handleLiveEnded = async (endedPost) => {
     poll();
 }
 
+
+
 const loggedInUser = authUser ?? user;
 
-useEffect(() => {
-    let cancelled = false;
+// The user who owns the content being displayed
+const targetProfile = post?.user ?? post;
 
-    const fetchFollowingIds = async () => {
-        try {
-            const response = await api.get("/api/following/ids", {
-                withCredentials: true,
-            });
+const targetUserId = Number(targetProfile?.id);
+const loggedInUserId = Number(loggedInUser?.id);
 
-            if (!cancelled) {
-                setFollowedUserIds(
-                    (response.data.following_ids || []).map(Number)
-                );
-            }
-        } catch (error) {
-            console.error("Unable to load following users:", error);
-        } finally {
-            if (!cancelled) {
-                setFollowIdsLoaded(true);
-            }
-        }
-    };
+const sameUser =
+    loggedInUserId > 0 &&
+    loggedInUserId === targetUserId;
 
-    if (loggedInUser?.id) {
-        fetchFollowingIds();
-    } else {
-        setFollowIdsLoaded(true);
-    }
+// Check approved upgrade
+const isProfileUpgraded =
+    String(targetProfile?.upgrade?.status ?? "").toLowerCase() === "approved";
 
-    return () => {
-        cancelled = true;
-    };
-}, [loggedInUser?.id]);
+// Check chat list
+const isUserInChatList = (userId) => {
+    if (!userId || !Array.isArray(chats)) return false;
 
-
-
-const isUserInChatList = (targetUserId) => {
-    if (!targetUserId || !Array.isArray(chats)) {
-        return false;
-    }
-
-    const targetId = Number(targetUserId);
-    const authId = Number(loggedInUser?.id);
+    const targetId = Number(userId);
 
     return chats.some((chat) => {
         const ids = [
@@ -598,125 +591,88 @@ const isUserInChatList = (targetUserId) => {
             chat?.student_id,
             chat?.user_one_id,
             chat?.user_two_id,
-            chat?.other_user?.id,
-            chat?.other?.id,
             chat?.teacher?.id,
             chat?.student?.id,
-
+            chat?.user_one?.id,
+            chat?.user_two?.id,
+            chat?.other_user?.id,
+            chat?.other?.id,
             ...(Array.isArray(chat?.users)
-                ? chat.users.map((u) => u?.id)
+                ? chat.users.map(u => u?.id)
                 : []),
         ]
-            .filter((id) => id !== null && id !== undefined)
+            .filter(id => id !== null && id !== undefined)
             .map(Number);
 
-        return ids.includes(targetId) && targetId !== authId;
+        return ids.includes(targetId);
     });
 };
 
-
-const targetUserId = Number(post?.user?.id);
-
-const sameUser =
-    Number(loggedInUser?.id) === targetUserId;
-
-const sameRole =
-    String(loggedInUser?.role ?? "").toLowerCase() ===
-    String(post?.user?.role ?? "").toLowerCase();
-
-const validRole = ["admin", "student"].includes(
-    String(loggedInUser?.role ?? "").toLowerCase()
-);
-
-const targetInChat = isUserInChatList(targetUserId);
-
-const alreadyFollowing = followedUserIds.some(
-    (id) => Number(id) === targetUserId
-);
+const alreadyFollowing = Array.isArray(followedUserIds) &&
+    followedUserIds.some(id => Number(id) === targetUserId);
 
 const showFollowButton = Boolean(
     followIdsLoaded &&
-    loggedInUser?.id &&
-    post?.user?.id &&
+    loggedInUserId > 0 &&
+    targetUserId > 0 &&
     !sameUser &&
-    sameRole &&
-    validRole &&
-    !targetInChat &&
+    isProfileUpgraded &&
+    !isUserInChatList(targetUserId) &&
     !alreadyFollowing
 );
 
-const handleFollow = async (targetUserId) => {
-    if (!targetUserId) return;
 
-    const numericTargetId = Number(targetUserId);
+const handleFollow = async (userId) => {
+    const numericTargetId = Number(userId);
 
-    if (followLoadingId === numericTargetId) return;
-
-    if (numericTargetId === Number(loggedInUser?.id)) return;
-
-    const role = String(loggedInUser?.role ?? "").toLowerCase();
-    const targetRole = String(post?.user?.role ?? "").toLowerCase();
-
-    if (role !== targetRole) {
-        toast.error("You can only follow users with the same role.");
+    if (!numericTargetId || followLoadingId === numericTargetId) {
         return;
     }
 
-    if (!["admin", "student"].includes(role)) {
-        return;
-    }
+    if (numericTargetId === loggedInUserId) return;
 
     if (isUserInChatList(numericTargetId)) {
         toast.error("This user is already in your chat list.");
         return;
     }
 
-    if (
-        followedUserIds.some(
-            (id) => Number(id) === numericTargetId
-        )
-    ) {
-        return;
-    }
+    if (followedUserIds.includes(numericTargetId)) return;
 
-    // Hide the button immediately.
-    setFollowedUserIds((prev) => [
-        ...prev,
-        numericTargetId,
-    ]);
+    // Update the shared state so every post hides the button.
+    setFollowedUserIds(prev =>
+        prev.includes(numericTargetId)
+            ? prev
+            : [...prev, numericTargetId]
+    );
 
     setFollowLoadingId(numericTargetId);
 
     try {
-        const response = await api.post(
+        const { data } = await api.post(
             `/api/users/${numericTargetId}/follow`,
             {},
-            {
-                withCredentials: true,
-            }
+            { withCredentials: true }
         );
 
         toast.success(
-            response.data.message || "You are now following this user."
+            data.message || "You are now following this user."
         );
 
     } catch (error) {
-        console.error("Failed to follow user:", error);
-
-        // Restore the button if Laravel rejects the request.
-        setFollowedUserIds((prev) =>
-            prev.filter((id) => Number(id) !== numericTargetId)
+        // Restore the button on failure.
+        setFollowedUserIds(prev =>
+            prev.filter(id => id !== numericTargetId)
         );
 
         toast.error(
             error.response?.data?.message ||
             "Unable to follow this user."
         );
-
     } finally {
         setFollowLoadingId(null);
     }
 };
+
 
 const handleHidePost = async (postId) => {
     
@@ -754,19 +710,16 @@ const UpgradeBadge = ({ upgrade }) => {
 
     const types = {
         question_page: {
-            label: "Page",
             Icon: Globe,
             color: "text-blue-500",
         },
         author: {
-            label: "Author",
             Icon: BookOpen,
-            color: "text-purple-500",
+            color: "text-blue-500",
         },
         marketer: {
-            label: "Marketer",
             Icon: BriefcaseBusiness,
-            color: "text-green-500",
+            color: "text-blue-500",
         },
     };
 
@@ -785,9 +738,42 @@ const UpgradeBadge = ({ upgrade }) => {
                 stroke="white"
             />
 
-            <Icon size={14} />
+        </span>
+    );
+};
 
-            {item.label}
+const UpgradeIcon = ({ upgrade }) => {
+    if (!upgrade || upgrade.status !== "approved") {
+        return null;
+    }
+
+    const profileType = upgrade.profile_type;
+
+    const types = {
+        question_page: {
+            Icon: Globe,
+            color: "text-blue-500",
+        },
+        author: {
+            Icon: BookOpen,
+            color: "text-blue-500",
+        },
+        marketer: {
+            Icon: BriefcaseBusiness,
+            color: "text-blue-500",
+        },
+    };
+
+    const item = types[profileType];
+
+    if (!item) return null;
+
+    const Icon = item.Icon;
+
+    return (
+        <span className={`inline-flex items-center gap-1 text-xs font-semibold ${item.color}`}>
+            <Icon size={10} />
+
         </span>
     );
 };
@@ -847,15 +833,19 @@ const UpgradeBadge = ({ upgrade }) => {
       </button>
          <div>
           <div className="flex flex-wrap items-center gap-2">
-              <Link to={`/profile/${post.reposted_by?.id}`}>
+             <Link to={`/profile/${post.reposted_by?.id}`}>
                   <p className="font-semibold text-[var(--text-color)] text-sm">
-                      {post.reposted_by?.name}
+                      {post.reposted_by?.name?.length > 9
+                          ? `${post.reposted_by.name.slice(0, 9)}...`
+                          : post.reposted_by?.name}
                   </p>
               </Link>
 
               <UpgradeBadge upgrade={post.reposted_by?.upgrade} />
           </div>
-          <div>
+          <div className="inline-flex gap-2 items-center">
+            <UpgradeIcon upgrade={post.reposted_by?.upgrade} />
+            <span>•</span>
             <p className="text-xs">{post.created_at}</p>
 
            
@@ -867,7 +857,7 @@ const UpgradeBadge = ({ upgrade }) => {
 
 
 
-          {showFollowButton && (
+          {showFollowButton &&  (
     <button
         type="button"
         onClick={() => handleFollow(targetUserId)}
@@ -973,14 +963,17 @@ const UpgradeBadge = ({ upgrade }) => {
           <div className="flex flex-wrap items-center gap-2">
             <Link to={`/profile/${post.user?.id}`}>
                 <p className="font-semibold text-sm">
-                    {post.user?.name}
+                    {post.user?.name?.length > 9
+                        ? `${post.user.name.slice(0, 9)}...`
+                        : post.user?.name}
                 </p>
             </Link>
 
             <UpgradeBadge upgrade={post.user?.upgrade} />
         </div>
-          <div className="inline-flex gap-3 items-center">
-
+          <div className="inline-flex gap-2 items-center">
+              <UpgradeIcon upgrade={post.user?.upgrade} />
+              <span>•</span>
               <p className="text-xs">
               {post.is_repost
                 ? post.original_created_at
@@ -1010,7 +1003,7 @@ const UpgradeBadge = ({ upgrade }) => {
 
 
 
-          {showFollowButton && (
+          {showFollowButton &&  (
     <button
         type="button"
         onClick={() => handleFollow(targetUserId)}
@@ -1078,107 +1071,93 @@ const UpgradeBadge = ({ upgrade }) => {
       </div>
      
     
-        <div className="bg-[var(--bg-color)] text-[var(--text-color)] p-4 text-[14px]">
+       <div className="bg-[var(--bg-color)] text-[var(--text-color)] p-4 text-[14px]">
 
-            {/* NORMAL POST CONTENT */}
-            {post.content && (
-                <div
-                    className="
-                        bg-[var(--bg-color)]
-                        text-[var(--text-color)]
-                        w-full
-                        min-w-0
-                        text-[12px]
-                        break-words
-                        [overflow-wrap:anywhere]
-                    "
-                >
+    {/* NORMAL POST CONTENT */}
+    {contentToDisplay && (
+        <div
+            className="
+                bg-[var(--bg-color)]
+                text-[var(--text-color)]
+                w-full
+                min-w-0
+                text-[12px]
+                break-words
+                [overflow-wrap:anywhere]
+            "
+        >
+            <p
+                className="
+                    bg-[var(--bg-color)]
+                    text-[var(--text-color)]
+                    w-full
+                    min-w-0
+                    text-[12px]
+                    break-words
+                    [overflow-wrap:anywhere]
+                "
+            >
+                {displayedText}
+
+                {/* SEE MORE - KEEPING YOUR EXISTING STRUCTURE */}
+                {shouldShowMore && !showFullText && (
+                    <button
+                        type="button"
+                        onClick={() => setShowFullText(true)}
+                        className="
+                            ml-1
+                            text-blue-600
+                            font-bold
+                            hover:text-blue-800
+                            hover:underline
+                        "
+                    >
+                        See more
+                    </button>
+                )}
+            </p>
+        </div>
+    )}
+
+    {/* APPROVED QUESTION PAGE CONTENT */}
+    {isQuestionPagePost && approvedQuestions.length > 0 && (
+        <div className="w-full min-w-0 text-[12px] text-[var(--text-color)]">
+
+            {approvedQuestions.map((item) => (
+                <div key={item.id} className="mb-3">
+
+                    {/* QUESTION */}
                     <p
                         className="
-                            bg-[var(--bg-color)]
-                            text-[var(--text-color)]
-                            w-full
-                            min-w-0
-                            text-[12px]
+                            whitespace-pre-wrap
                             break-words
                             [overflow-wrap:anywhere]
                         "
                     >
-                        {displayedText}
-
-                        {/* SEE MORE */}
-                        {shouldShowMore && !showFullText && (
-                            <button
-                                type="button"
-                                onClick={() => setShowFullText(true)}
-                                className="
-                                    ml-1
-                                    text-blue-600
-                                    font-bold
-                                    hover:text-blue-800
-                                    hover:underline
-                                "
-                            >
-                                See more
-                            </button>
-                        )}
+                        {item.question}
                     </p>
+
+                    {/* ANSWER */}
+                    {item.answer?.trim() && (
+                        <p
+                            className="
+                                whitespace-pre-wrap
+                                break-words
+                                [overflow-wrap:anywhere]
+                                mt-5
+                            "
+                        >
+                            **Answer:** {item.answer}
+                        </p>
+                    )}
+
                 </div>
-            )}
-
-            {/* QUESTION PAGE APPROVED QUESTIONS AND ANSWERS */}
-            {post.user?.upgrade?.profile_type === "question_page" &&
-                post.user?.upgrade?.status === "approved" &&
-                post.user?.approved_questions?.length > 0 && (
-
-                    <div className="mt-4 space-y-3">
-
-                        <div className="flex items-center gap-2 border-b border-gray-500/30 pb-2">
-                            <Globe size={18} className="text-blue-500" />
-
-                            <h3 className="font-bold text-sm">
-                                Questions and Answers
-                            </h3>
-                        </div>
-
-                        {post.user.approved_questions.map((item) => (
-                            <div
-                                key={item.id}
-                                className="rounded-xl border border-gray-500/20 bg-white/5 p-3"
-                            >
-                                {item.category && (
-                                    <p className="text-xs text-blue-500 font-semibold mb-2">
-                                        {item.category}
-                                    </p>
-                                )}
-
-                                <div className="mb-3">
-                                    <p className="text-xs font-bold text-gray-500 mb-1">
-                                        QUESTION
-                                    </p>
-
-                                    <p className="text-sm font-semibold break-words">
-                                        {item.question}
-                                    </p>
-                                </div>
-
-                                <div className="border-t border-gray-500/20 pt-3">
-                                    <p className="text-xs font-bold text-green-500 mb-1">
-                                        ANSWER
-                                    </p>
-
-                                    <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
-                                        {item.answer}
-                                    </p>
-                                </div>
-                            </div>
-                        ))}
-
-                    </div>
-                )}
+            ))}
 
         </div>
+    )}
 
+</div>
       {/* IMAGES */}
       <div className="px-1 -mt-4">
         {post.media.some(m => m.type === "image") && (

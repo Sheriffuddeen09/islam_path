@@ -1,45 +1,1459 @@
+text tag user and follow 
+
+
+
+
+when i post new content is was not showing tag user that is on my chatlist and follow user notification
+'new_followed_post':
+
+
+public function store(Request $request)
 {
-  "message": "Call to undefined relationship [user] on model [App\\Models\\LiveClassRequest].",
-  "exception": "Illuminate\\Database\\Eloquent\\RelationNotFoundException",
-  "file": "C:\\Users\\Sheriffuddeen\\knowledge_path\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Eloquent\\RelationNotFoundException.php",
-  "line": 35,
-  "trace": [
+    $request->validate([
+        'content' => 'nullable|string',
+
+        'visibility' => 'required|in:public,friends,private',
+
+        'images' => 'nullable|array',
+        'images.*' => 'image|mimes:jpg,jpeg,png,webp|max:5120',
+
+        'video' => 'nullable|file|mimes:mp4,mov|max:51200',
+
+        'trim_start' => 'nullable|numeric|min:0',
+        'trim_end' => 'nullable|numeric|gt:trim_start',
+    ]);
+
+    if (
+        !$request->content &&
+        !$request->hasFile('images') &&
+        !$request->hasFile('video')
+    ) {
+        return response()->json([
+            'message' => 'Post is empty'
+        ], 422);
+    }
+
+    if (
+        $request->hasFile('images') &&
+        $request->hasFile('video')
+    ) {
+        return response()->json([
+            'message' => 'You can upload images OR a video, not both.'
+        ], 422);
+    }
+
+    if (
+        !$request->hasFile('video') &&
+        (
+            $request->filled('trim_start') ||
+            $request->filled('trim_end')
+        )
+    ) {
+        return response()->json([
+            'message' => 'Trim values can only be used with a video.'
+        ], 422);
+    }
+
+    $post = Post::create([
+    'user_id' => auth()->id(),
+    'content' => $request->content,
+    'visibility' => $request->visibility,
+
+    'trim_start' => $request->trim_start,
+    'trim_end' => $request->trim_end,
+
+    'is_new_home' => 1,
+    'is_new_video' => 0,
+        ]);
+    
+
+    if ($request->hasFile('images')) {
+
+        foreach (
+            $request->file('images')
+            as $index => $image
+        ) {
+
+            $path = $image->store(
+                'posts/images',
+                'public'
+            );
+
+            $post->media()->create([
+                'type' => 'image',
+                'path' => $path,
+                'order' => $index,
+            ]);
+        }
+    }
+
+
+    if ($request->hasFile('video')) {
+
+        $video = $request->file('video');
+
+        if (
+            !$request->filled('trim_start') ||
+            !$request->filled('trim_end')
+        ) {
+
+            $path = $video->store(
+                'posts/videos',
+                'public'
+            );
+
+        } else {
+
+            $trimStart = (float) $request->trim_start;
+            $trimEnd = (float) $request->trim_end;
+
+            $duration = $trimEnd - $trimStart;
+
+            if ($duration <= 0) {
+
+                return response()->json([
+                    'message' => 'Invalid video trim duration.'
+                ], 422);
+            }
+
+            $originalPath = $video->store(
+                'posts/temp',
+                'public'
+            );
+
+            $inputPath = Storage::disk('public')
+                ->path($originalPath);
+
+            $outputDirectory = 'posts/videos';
+
+            Storage::disk('public')
+                ->makeDirectory($outputDirectory);
+
+            $outputFilename =
+                'post_' .
+                uniqid() .
+                '_' .
+                time() .
+                '.mp4';
+
+            $outputRelativePath =
+                $outputDirectory .
+                '/' .
+                $outputFilename;
+
+            $outputPath = Storage::disk('public')
+                ->path($outputRelativePath);
+
+            $process = new Process([
+                'ffmpeg',
+
+                '-ss',
+                (string) $trimStart,
+
+                '-i',
+                $inputPath,
+
+                '-t',
+                (string) $duration,
+
+                '-c:v',
+                'libx264',
+
+                '-preset',
+                'fast',
+
+                '-crf',
+                '23',
+
+                '-c:a',
+                'aac',
+
+                '-movflags',
+                '+faststart',
+
+                '-y',
+
+                $outputPath,
+            ]);
+
+            $process->setTimeout(300);
+
+            try {
+
+                $process->mustRun();
+
+            } catch (\Throwable $e) {
+
+                Storage::disk('public')
+                    ->delete($originalPath);
+
+                $post->delete();
+
+                return response()->json([
+                    'message' =>
+                        'Video processing failed.',
+                    'error' =>
+                        config('app.debug')
+                            ? $e->getMessage()
+                            : null,
+                ], 500);
+            }
+
+            Storage::disk('public')
+                ->delete($originalPath);
+
+            $path = $outputRelativePath;
+        }
+
+        $post->media()->create([
+            'type' => 'video',
+            'path' => $path,
+            'order' => 0,
+        ]);
+    }
+
+    $hasVideo = $post
+        ->media()
+        ->where('type', 'video')
+        ->exists();
+
+    $hasImage = $post
+        ->media()
+        ->where('type', 'image')
+        ->exists();
+
+    $hasContent = !empty($request->content);
+
+    $isVideoOnly =
+        $hasVideo &&
+        !$hasImage &&
+        !$hasContent;
+
+    $post->update([
+        'is_new_home' => 1,
+        'is_new_video' =>
+            $isVideoOnly ? 1 : 0,
+    ]);
+
+
+    $author = $request->user();
+
+    $authorName = trim(
+        $author->first_name . ' ' . $author->last_name
+    );
+
+    $postUrl = '/post/' . $post->id;
+
+    $recipientIds = collect();
+
+
+    $upgrade = $author->upgrade;
+
+    if ($upgrade && $upgrade->status === 'approved' && $upgrade->tag_enabled) {
+
+        $chatUserIds = \DB::table('chat_user as cu')
+            ->join('chats as c', 'c.id', '=', 'cu.chat_id')
+            ->where('cu.user_id', $author->id)
+            ->where('c.type', 'private')
+            ->where('cu.user_id', '!=', $author->id)
+            ->pluck('cu.user_id');
+
+    
+    }
+    
+
+    $followerIds = \DB::table('user_followers')
+        ->where('user_id', $author->id)
+        ->pluck('follower_id');
+
+    $recipientIds = $recipientIds
+        ->merge($followerIds)
+        ->unique()
+        ->reject(fn ($id) => (int) $id === (int) $author->id);
+
+    foreach ($recipientIds as $recipientId) {
+
+        Notification::create([
+            'user_id' => $recipientId,
+            'type' => 'new_followed_post',
+
+            'data' => json_encode([
+                'post_id' => $post->id,
+                'user_id' => $author->id,
+                'name' => $authorName,
+                'post_content' => $post->content,
+            ]),
+
+            'redirect_url' => $postUrl,
+            'read' => false,
+        ]);
+    }
+
+    return response()->json([
+        'post' => $post->load('media')
+    ], 201);
+}
+
+public function showLive(Post $post)
 {
+    $post->load([
+        'user:id,first_name,last_name,image',
+        'media',
+        'advertisement',
+        'originalPost.user:id,first_name,last_name,image',
+        'originalPost.media',
+    ]);
+
+    return response()->json([
+        'success' => true,
+        'post' => $post,
+    ]);
+}
+
+public function index()
+{
+    $user = auth()->user();
+
+    $notifications = Notification::where('user_id', $user->id)
+        ->orderBy('created_at', 'desc')
+        ->get()
+        ->map(function ($n) {
+
+            $data = is_array($n->data)
+                ? $n->data
+                : (json_decode($n->data ?? '{}', true) ?: []);
+
+            if (!is_array($data)) {
+                $data = [];
+            }
+
+            $message = '';
+            $names = collect();
+            $action = '';
+
+            switch ($n->type) {
+
+                case 'mention':
+
+                    $names = collect([
+                        $data['mentioned_by'] ?? null
+                    ])->filter()->values();
+
+                    $action = "mentioned you in a comment";
+
+                    $message = $names->first()
+                        ? "{$names->first()} {$action}"
+                        : "You were mentioned in a comment";
+
+                    break;
 
 
-{profile.upgrade?.profile_type === "author" &&
- profile.upgrade?.subscription_url && (
-  <a
-    href={profile.upgrade.subscription_url}
-    className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-white"
-  >
-    <Link2 size={18} />
-    Follow / Subscribe
-  </a>
-)}
+                case 'friend_suggestion':
+
+                    $names = collect([
+                        $data['name'] ?? null
+                    ])->filter()->values();
+
+                    $message = $names->first()
+                        ? "New friend suggestion: {$names->first()}"
+                        : "New friend suggestion available";
+
+                    $action = "Your new friend suggestion";
+
+                    break;
 
 
-{profile.upgrade?.profile_type === "marketer" &&
- profile.upgrade?.business_description && (
-  <div className="rounded-xl bg-gray-50 p-4">
-    <h3 className="font-semibold">
-      Open for Business
-    </h3>
+                case 'teacher_suggestion':
 
-    <p className="mt-2 whitespace-pre-wrap">
-      {profile.upgrade.business_description}
-    </p>
-  </div>
-)}
+                    $names = collect([
+                        $data['teacher_name'] ?? null
+                    ])->filter()->values();
 
-{profile.upgrade?.question_categories?.map(category => (
-  <span
-    key={category}
-    className="rounded-full bg-green-100 px-3 py-1 text-sm text-green-700"
-  >
-    {category}
-  </span>
-))}
+                    $message = $names->first()
+                        ? "New teacher available: {$names->first()}"
+                        : "New teacher available";
 
-profile.upgrade?.status === "approved" &&
-profile.upgrade?.profile_type === "question_page"
+                    $action = "New teacher suggestion";
+
+                    break;
+
+
+                case 'post_reaction':
+
+                    $reactors = collect($data['reactors'] ?? [])
+                        ->filter()
+                        ->values();
+
+                    $names = $reactors;
+
+                    $count = $reactors->count();
+
+                    if ($count === 0) {
+                        $message = "Someone reacted to your post";
+                    } elseif ($count === 1) {
+                        $message = "{$reactors[0]} reacted to your post";
+                    } elseif ($count === 2) {
+                        $message = "{$reactors[0]} and {$reactors[1]} reacted to your post";
+                    } else {
+                        $message = "{$reactors[0]} and " .
+                            ($count - 1) .
+                            " others reacted to your post";
+                    }
+
+                    $action = "reacted to your post";
+
+                    break;
+
+
+                case 'post_comment':
+
+                    $commenters = collect($data['commenters'] ?? [])
+                        ->filter()
+                        ->values();
+
+                    $names = $commenters;
+
+                    $isReply = !empty($n->parent_id);
+
+                    $actionText = $isReply
+                        ? 'replied to your comment'
+                        : 'commented on your post';
+
+                    $count = $commenters->count();
+
+                    if ($count === 0) {
+                        $message = "Someone {$actionText}";
+                    } elseif ($count === 1) {
+                        $message = "{$commenters[0]} {$actionText}";
+                    } elseif ($count === 2) {
+                        $message = "{$commenters[0]} and {$commenters[1]} {$actionText}";
+                    } else {
+                        $message = "{$commenters[0]} and " .
+                            ($count - 1) .
+                            " others {$actionText}";
+                    }
+
+                    $action = $actionText;
+
+                    break;
+
+
+                case 'comment_reaction_comment':
+                case 'comment_reaction_reply':
+
+                    $reactors = collect($data['reactors'] ?? [])
+                        ->filter()
+                        ->values();
+
+                    $names = $reactors;
+
+                    $count = $reactors->count();
+
+                    $typeText = $n->type === 'comment_reaction_reply'
+                        ? 'reply'
+                        : 'comment';
+
+                    $emojiText = $data['emoji'] ?? '';
+
+                    if ($count === 0) {
+                        $message = "Someone reacted to your {$typeText} {$emojiText}";
+                    } elseif ($count === 1) {
+                        $message = "{$reactors[0]} reacted to your {$typeText} {$emojiText}";
+                    } elseif ($count === 2) {
+                        $message = "{$reactors[0]} and {$reactors[1]} reacted to your {$typeText} {$emojiText}";
+                    } else {
+                        $message = "{$reactors[0]} and " .
+                            ($count - 1) .
+                            " others reacted to your {$typeText} {$emojiText}";
+                    }
+
+                    $action = "reacted to your {$typeText}";
+
+                    break;
+
+
+                case 'post_repost':
+
+                    $reposters = collect($data['reposters'] ?? [])
+                        ->filter()
+                        ->values();
+
+                    $names = $reposters;
+
+                    $count = $reposters->count();
+
+                    if ($count === 0) {
+                        $message = "Someone reposted your post";
+                    } elseif ($count === 1) {
+                        $message = "Your post was reposted by {$reposters[0]}";
+                    } elseif ($count === 2) {
+                        $message = "Your post was reposted by {$reposters[0]} and {$reposters[1]}";
+                    } else {
+                        $message = "Your post was reposted by {$reposters[0]} and " .
+                            ($count - 1) .
+                            " others";
+                    }
+
+                    $action = "reposted your post";
+
+                    break;
+
+
+                case 'chat_blocked':
+
+                    $fullName = $data['full_name'] ??
+                        trim(($data['first_name'] ?? '') . ' ' . ($data['last_name'] ?? ''));
+
+                    $names = collect([$fullName])
+                        ->filter()
+                        ->values();
+
+                    $message = $names->first()
+                        ? "{$names->first()} blocked you"
+                        : "Someone blocked you";
+
+                    $action = "blocked you";
+
+                    break;
+
+
+                case 'chat_unblocked':
+
+                    $fullName = $data['full_name'] ??
+                        trim(($data['first_name'] ?? '') . ' ' . ($data['last_name'] ?? ''));
+
+                    $names = collect([$fullName])
+                        ->filter()
+                        ->values();
+
+                    $message = $names->first()
+                        ? "{$names->first()} unblocked you"
+                        : "Someone unblocked you";
+
+                    $action = "unblocked you";
+
+                    break;
+
+
+                case 'chat_reported':
+
+                    $reporterId = $data['reporter_id'] ?? null;
+
+                    $reporter = $reporterId
+                        ? \App\Models\User::find($reporterId)
+                        : null;
+
+                    $reporterName = $reporter
+                        ? trim($reporter->first_name . ' ' . $reporter->last_name)
+                        : ($data['reporter_name'] ?? null);
+
+                    $names = collect([$reporterName])
+                        ->filter()
+                        ->values();
+
+                    $action = "reported you in chat";
+
+                    $message = $names->first()
+                        ? "{$names->first()} reported you in chat"
+                        : "Someone reported you in chat";
+
+                    break;
+
+
+                case 'post_reported':
+
+                    $reporterId = $data['reporter_id'] ?? null;
+
+                    $reporter = $reporterId
+                        ? \App\Models\User::find($reporterId)
+                        : null;
+
+                    $reporterName = $reporter
+                        ? trim($reporter->first_name . ' ' . $reporter->last_name)
+                        : ($data['reporter_name'] ?? null);
+
+                    $names = collect([$reporterName])
+                        ->filter()
+                        ->values();
+
+                    $action = "reported your post";
+
+                    $message = $names->first()
+                        ? "{$names->first()} reported your post"
+                        : "Someone reported your post";
+
+                    break;
+
+
+                case 'comment_reported':
+
+                    $reporterId = $data['reporter_id'] ?? null;
+
+                    $reporter = $reporterId
+                        ? \App\Models\User::find($reporterId)
+                        : null;
+
+                    $reporterName = $reporter
+                        ? trim($reporter->first_name . ' ' . $reporter->last_name)
+                        : ($data['reporter_name'] ?? null);
+
+                    $names = collect([$reporterName])
+                        ->filter()
+                        ->values();
+
+                    $typeText = !empty($data['parent_id'])
+                        ? 'reply'
+                        : 'comment';
+
+                    $action = "reported your {$typeText}";
+
+                    $message = $names->first()
+                        ? "{$names->first()} reported your {$typeText}"
+                        : "Someone reported your {$typeText}";
+
+                    break;
+
+
+                case 'community_reported':
+
+                    $reporterName = $data['reporter_name'] ?? null;
+
+                    $names = collect([$reporterName])
+                        ->filter()
+                        ->values();
+
+                    $action = "reported your community";
+
+                    $message = $reporterName
+                        ? "{$reporterName} reported your community"
+                        : "Someone reported your community";
+
+                    break;
+
+
+                case 'new_product':
+
+                    $sellerName = $data['seller_name'] ?? null;
+                    $productTitle = $data['title'] ?? null;
+
+                    $names = collect([
+                        $sellerName ?: $productTitle
+                    ])->filter()->values();
+
+                    if ($sellerName) {
+                        $action = "added a new product";
+
+                        $message = "{$sellerName} added a new product: " .
+                            ($productTitle ?? 'a new product');
+                    } else {
+                        $action = "is now available in your location";
+
+                        $message = $productTitle
+                            ? "{$productTitle} is now available in your location"
+                            : "A new product is available in your location";
+                    }
+
+                    break;
+
+
+                case 'teacher_proposal':
+
+                    $teacherName = $data['teacher_name'] ?? null;
+
+                    $names = collect([$teacherName])
+                        ->filter()
+                        ->values();
+
+                    $action = "sent you a teacher proposal";
+
+                    $message = $teacherName
+                        ? "{$teacherName} sent you a teacher proposal"
+                        : "A teacher sent you a proposal";
+
+                    break;
+
+
+                case 'live_class_request':
+
+                    $studentName = $data['student_name'] ?? null;
+
+                    $names = collect([$studentName])
+                        ->filter()
+                        ->values();
+
+                    $action = "requested a live class with you";
+
+                    $message = $studentName
+                        ? "{$studentName} requested an online class with you"
+                        : "A student requested an online class with you";
+
+                    break;
+
+
+                case 'new_job':
+
+                    $jobTitle = $data['title'] ?? null;
+
+                    $names = collect([$jobTitle])
+                        ->filter()
+                        ->values();
+
+                    $action = "You have an update! A new job has been posted";
+
+                    $message = $jobTitle
+                        ? "You have an update! A new job has been posted: {$jobTitle}"
+                        : "You have an update! A new job has just been posted.";
+
+                    break;
+
+
+                case 'new_followed_post':
+
+                    $authorName = $data['name'] ?? null;
+
+                    $names = collect([$authorName])
+                        ->filter()
+                        ->values();
+
+                    $action = "created a new post";
+
+                    $message = $authorName
+                        ? "{$authorName} created a new post"
+                        : "Someone you follow created a new post";
+
+                    break;
+
+
+                case 'post_tagged':
+
+                    $authorName = $data['tagged_by'] ?? null;
+
+                    $names = collect([$authorName])
+                        ->filter()
+                        ->values();
+
+                    $action = "created a post and included you";
+
+                    $message = $authorName
+                        ? "{$authorName} created a post and included you"
+                        : "Someone included you in a post";
+
+                    break;
+
+
+                case 'advertisement_visibility_expired':
+
+                    $advertisementTitle = $data['title'] ?? null;
+
+                    $names = collect([$advertisementTitle])
+                        ->filter()
+                        ->values();
+
+                    $action = "advertisement visibility has expired";
+
+                    $message = $advertisementTitle
+                        ? "{$advertisementTitle} advertisement visibility has expired"
+                        : "Your advertisement visibility has expired";
+
+                    break;
+
+
+                case 'new_advertisement_post':
+
+                    $authorName = $data['name'] ?? null;
+                    $advertisementTitle = $data['title'] ?? 'Advertisement';
+
+                    $names = collect([$authorName])
+                        ->filter()
+                        ->values();
+
+                    $action = "published a new advertisement";
+
+                    $message = $authorName
+                        ? "{$authorName} published a new advertisement: {$advertisementTitle}"
+                        : "A new advertisement has been published: {$advertisementTitle}";
+
+                    break;
+
+
+                case 'product_visibility_expired':
+
+                    $productName = $data['name'] ?? null;
+
+                    $names = collect([$productName])
+                        ->filter()
+                        ->values();
+
+                    $action = "product visibility has expired";
+
+                    $message = $productName
+                        ? "{$productName} product visibility has expired"
+                        : "Your product visibility has expired";
+
+                    break;
+
+
+                default:
+
+                    $message = "You have a new notification";
+
+                    $names = collect();
+
+                    $action = "";
+
+                    break;
+            }
+
+            // ---------------------------------------
+            // Return notification
+            // ---------------------------------------
+            return [
+                'id' => $n->id,
+                'type' => $n->type,
+                'names' => $names->values()->all(),
+                'action' => $action,
+                'message' => $message,
+                'data' => $data,
+                'redirect_url' => $n->redirect_url,
+                'read' => (bool) $n->read,
+                'created_at' => $n->created_at
+                    ? $n->created_at->diffForHumans()
+                    : null,
+            ];
+        });
+
+    return response()->json($notifications);
+}
+
+
+import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import api from "../../Api/axios";
+import dayjs from "dayjs";
+import relativeTime from "dayjs/plugin/relativeTime";
+import utc from "dayjs/plugin/utc";
+import timezone from "dayjs/plugin/timezone";
+
+dayjs.extend(relativeTime);
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+const NotificationPage = ({
+    handleMessageOpen,
+    loading = false,
+    setNotifications,
+    notifications = [],
+}) => {
+    const [visibleCount, setVisibleCount] = useState(10);
+
+    const navigate = useNavigate();
+
+    // Always work with an array, even if the parent passes undefined,
+    // null, or an object containing notifications.
+    const notificationList = Array.isArray(notifications)
+        ? notifications
+        : Array.isArray(notifications?.notifications)
+            ? notifications.notifications
+            : [];
+
+    const colors = [
+        "bg-red-400",
+        "bg-blue-400",
+        "bg-green-400",
+        "bg-purple-400",
+        "bg-pink-400",
+        "bg-yellow-400",
+        "bg-orange-400",
+        "bg-indigo-400",
+        "bg-teal-400",
+        "bg-cyan-400",
+        "bg-emerald-400",
+        "bg-lime-400",
+        "bg-amber-400",
+        "bg-rose-400",
+        "bg-fuchsia-400",
+        "bg-violet-400",
+        "bg-sky-400",
+        "bg-slate-400",
+        "bg-gray-400",
+        "bg-zinc-400",
+        "bg-stone-400",
+        "bg-neutral-400",
+        "bg-red-500",
+        "bg-blue-500",
+    ];
+
+    // ---------------------------------------
+    // Get avatar color
+    // ---------------------------------------
+    const getColor = (value) => {
+        if (!value) return "bg-gray-400";
+
+        const str = String(value);
+
+        let hash = 0;
+
+        for (let i = 0; i < str.length; i++) {
+            hash = str.charCodeAt(i) + ((hash << 5) - hash);
+        }
+
+        return colors[Math.abs(hash) % colors.length];
+    };
+
+    // ---------------------------------------
+    // Get initial
+    // ---------------------------------------
+    const getInitial = (name) => {
+        if (!name) return "?";
+
+        return String(name)
+            .trim()
+            .charAt(0)
+            .toUpperCase();
+    };
+
+    // ---------------------------------------
+    // Parse notification data
+    // ---------------------------------------
+    const parseData = (notification) => {
+        if (!notification?.data) {
+            return {};
+        }
+
+        if (
+            typeof notification.data === "object" &&
+            !Array.isArray(notification.data)
+        ) {
+            return notification.data;
+        }
+
+        if (typeof notification.data === "string") {
+            try {
+                const parsed = JSON.parse(notification.data);
+
+                return parsed &&
+                    typeof parsed === "object" &&
+                    !Array.isArray(parsed)
+                    ? parsed
+                    : {};
+            } catch {
+                return {};
+            }
+        }
+
+        return {};
+    };
+
+    // ---------------------------------------
+    // Get a useful name for the avatar
+    // ---------------------------------------
+    const getNotificationName = (notification) => {
+        const data = parseData(notification);
+
+        // Post reaction / comment
+        if (
+            notification.type === "post_reaction" ||
+            notification.type === "post_comment"
+        ) {
+            const users = Array.isArray(data.reactors)
+                ? data.reactors
+                : Array.isArray(data.commenters)
+                    ? data.commenters
+                    : [];
+
+            const firstUser = users[0];
+
+            if (!firstUser) {
+                return notification.names?.[0] || "User";
+            }
+
+            if (typeof firstUser === "object") {
+                return (
+                    firstUser.name ||
+                    firstUser.full_name ||
+                    `${firstUser.first_name || ""} ${firstUser.last_name || ""}`.trim() ||
+                    "User"
+                );
+            }
+
+            return String(firstUser);
+        }
+
+        // Mention / teacher suggestion
+        if (
+            notification.type === "mention" ||
+            notification.type === "teacher_suggestion"
+        ) {
+            return (
+                data.mentioned_by ||
+                data.teacher_name ||
+                notification.names?.[0] ||
+                "User"
+            );
+        }
+
+        // Friend suggestion
+        if (notification.type === "friend_suggestion") {
+            return data.name || notification.names?.[0] || "User";
+        }
+
+        // New job
+        if (notification.type === "new_job") {
+            return data.title || notification.names?.[0] || "Job";
+        }
+
+        // Advertisement expiration
+        if (notification.type === "advertisement_visibility_expired") {
+            return (
+                data.title ||
+                notification.names?.[0] ||
+                "Advertisement"
+            );
+        }
+
+        // Product expiration
+        if (notification.type === "product_visibility_expired") {
+            return (
+                data.name ||
+                notification.names?.[0] ||
+                "Product"
+            );
+        }
+
+        // Reports
+        if (
+            notification.type === "chat_reported" ||
+            notification.type === "post_reported" ||
+            notification.type === "comment_reported"
+        ) {
+            return (
+                data.name ||
+                data.reporter_name ||
+                notification.names?.[0] ||
+                "User"
+            );
+        }
+
+        // Block / unblock
+        if (
+            notification.type === "chat_blocked" ||
+            notification.type === "chat_unblocked"
+        ) {
+            return (
+                data.full_name ||
+                `${data.first_name || ""} ${data.last_name || ""}`.trim() ||
+                notification.names?.[0] ||
+                "User"
+            );
+        }
+
+        return notification.names?.[0] || "User";
+    };
+
+    // ---------------------------------------
+    // Get avatar image or initial
+    // ---------------------------------------
+    const getAvatar = (notification) => {
+        const data = parseData(notification);
+
+        if (data.avatar) {
+            return data.avatar;
+        }
+
+        if (data.image) {
+            return data.image;
+        }
+
+        if (data.profile_image) {
+            return data.profile_image;
+        }
+
+        // Reaction/comment users
+        if (
+            notification.type === "post_reaction" ||
+            notification.type === "post_comment"
+        ) {
+            const users = Array.isArray(data.reactors)
+                ? data.reactors
+                : Array.isArray(data.commenters)
+                    ? data.commenters
+                    : [];
+
+            const firstUser = users[0];
+
+            if (firstUser && typeof firstUser === "object") {
+                return (
+                    firstUser.avatar ||
+                    firstUser.image ||
+                    firstUser.profile_image ||
+                    null
+                );
+            }
+        }
+
+        return null;
+    };
+
+    // ---------------------------------------
+    // Normalize notification names
+    // ---------------------------------------
+    const getNames = (notification) => {
+        const names = notification?.names;
+
+        if (Array.isArray(names)) {
+            return names.filter(Boolean);
+        }
+
+        if (typeof names === "string" && names.trim()) {
+            return [names];
+        }
+
+        return [];
+    };
+
+    // ---------------------------------------
+    // Render notification message
+    // ---------------------------------------
+    const renderMessage = (n) => {
+        const data = parseData(n);
+        const names = getNames(n);
+
+        const action = n?.action || "";
+
+        // New job
+        if (n.type === "new_job") {
+            const title =
+                data.title ||
+                names[0] ||
+                "A new job";
+
+            return (
+                <>
+                    <span className="font-semibold text-blue-600">
+                        {title}
+                    </span>{" "}
+                    is now available
+                </>
+            );
+        }
+
+        // Advertisement expired
+        if (n.type === "advertisement_visibility_expired") {
+            const title =
+                data.title ||
+                names[0] ||
+                "Your advertisement";
+
+            return (
+                <>
+                    <span className="font-semibold text-blue-600">
+                        {title}
+                    </span>{" "}
+                    advertisement visibility has expired
+                </>
+            );
+        }
+
+        // Product expired
+        if (n.type === "product_visibility_expired") {
+            const name =
+                data.name ||
+                names[0] ||
+                "Your product";
+
+            return (
+                <>
+                    <span className="font-semibold text-blue-600">
+                        {name}
+                    </span>{" "}
+                    product visibility has expired
+                </>
+            );
+        }
+
+        if (names.length === 0) {
+            return <span>{action || "You have a new notification."}</span>;
+        }
+
+        if (names.length === 1) {
+            return (
+                <>
+                    <span className="font-semibold text-blue-600">
+                        {names[0]}
+                    </span>{" "}
+                    {action}
+                </>
+            );
+        }
+
+        if (names.length === 2) {
+            return (
+                <>
+                    <span className="font-semibold text-blue-600">
+                        {names[0]}
+                    </span>{" "}
+                    and{" "}
+                    <span className="font-semibold text-blue-600">
+                        {names[1]}
+                    </span>{" "}
+                    {action}
+                </>
+            );
+        }
+
+        return (
+            <>
+                <span className="font-semibold text-blue-600">
+                    {names[0]}
+                </span>{" "}
+                and {names.length - 1} others {action}
+            </>
+        );
+    };
+
+    // ---------------------------------------
+    // Format notification date
+    // ---------------------------------------
+    const formatDate = (date) => {
+        if (!date) return "";
+
+        const parsedDate = dayjs(date);
+
+        if (!parsedDate.isValid()) {
+            return date;
+        }
+
+        return parsedDate.fromNow();
+    };
+
+    // ---------------------------------------
+    // Handle notification click
+    // ---------------------------------------
+    const handleClick = async (notification) => {
+        if (!notification?.id) return;
+
+        // 1. Mark notification as read
+        try {
+            await api.post(
+                `/api/notifications/read/${notification.id}`
+            );
+
+            setNotifications?.((prev) => {
+                if (Array.isArray(prev)) {
+                    return prev.map((n) =>
+                        n.id === notification.id
+                            ? { ...n, read: true }
+                            : n
+                    );
+                }
+
+                // Also support a parent state shaped as { notifications: [] }.
+                if (Array.isArray(prev?.notifications)) {
+                    return {
+                        ...prev,
+                        notifications: prev.notifications.map((n) =>
+                            n.id === notification.id
+                                ? { ...n, read: true }
+                                : n
+                        ),
+                    };
+                }
+
+                return prev;
+            });
+        } catch (error) {
+            console.error(
+                "Could not mark notification as read:",
+                error
+            );
+        }
+
+        // 2. Chat block / unblock
+        if (
+            notification.type === "chat_blocked" ||
+            notification.type === "chat_unblocked"
+        ) {
+            const data = parseData(notification);
+            const otherUserId = data.other_user_id;
+
+            if (otherUserId && handleMessageOpen) {
+                handleMessageOpen(otherUserId);
+            }
+
+            return;
+        }
+
+        // 3. Navigate
+        if (notification.redirect_url) {
+            let cleanUrl = String(
+                notification.redirect_url
+            ).trim();
+
+            try {
+                // Remove frontend origin if a full URL was returned.
+                if (cleanUrl.startsWith(window.location.origin)) {
+                    cleanUrl = cleanUrl.replace(
+                        window.location.origin,
+                        ""
+                    );
+                }
+
+                // Remove accidental leading backslashes.
+                cleanUrl = cleanUrl.replace(/^\\+/, "");
+
+                // Make sure React Router receives a leading slash.
+                if (!cleanUrl.startsWith("/")) {
+                    cleanUrl = `/${cleanUrl}`;
+                }
+
+                // Remove duplicate leading slashes.
+                cleanUrl = cleanUrl.replace(/^\/+/, "/");
+
+                navigate(cleanUrl);
+            } catch (error) {
+                console.error(
+                    "Notification navigation failed:",
+                    error
+                );
+            }
+        }
+    };
+
+    // ---------------------------------------
+    // Loading skeleton
+    // ---------------------------------------
+    if (loading) {
+        return (
+            <div className="container mx-auto lg:max-w-xl w-full flex-1 mt-6 px-4">
+                <div className="h-8 w-48 rounded-md bg-gray-200 dark:bg-gray-700 animate-pulse mb-4" />
+
+                <div className="space-y-3">
+                    {Array.from({ length: 6 }).map((_, index) => (
+                        <div
+                            key={index}
+                            className="flex items-start p-4 rounded-lg border shadow-sm bg-[var(--bg-color)] border-gray-200 dark:border-gray-700"
+                        >
+                            <div className="w-12 h-12 rounded-full bg-gray-200 dark:bg-gray-700 animate-pulse flex-shrink-0 mr-3" />
+
+                            <div className="flex-1 min-w-0 space-y-2 pt-1">
+                                <div className="h-3.5 w-4/5 rounded bg-gray-200 dark:bg-gray-700 animate-pulse" />
+
+                                <div className="h-3.5 w-3/5 rounded bg-gray-200 dark:bg-gray-700 animate-pulse" />
+
+                                <div className="h-2.5 w-20 rounded bg-gray-200 dark:bg-gray-700 animate-pulse mt-2" />
+                            </div>
+
+                            <div className="ml-3 w-3 h-3 rounded-full bg-gray-200 dark:bg-gray-700 animate-pulse mt-2 flex-shrink-0" />
+                        </div>
+                    ))}
+                </div>
+            </div>
+        );
+    }
+
+    // ---------------------------------------
+    // Empty notifications
+    // ---------------------------------------
+    if (notificationList.length === 0) {
+        return (
+            <div className="p-6 text-center bg-[var(--bg-color)] text-[var(--text-color)] text-xl">
+                No Notifications
+            </div>
+        );
+    }
+
+    // ---------------------------------------
+    // Notification UI
+    // ---------------------------------------
+    return (
+        <div className="container mx-auto lg:max-w-xl w-full flex-1 mt-6 px-4">
+            <h2 className="text-2xl font-bold mb-4 bg-[var(--bg-color)] text-[var(--text-color)]">
+                Notifications
+            </h2>
+
+            <ul className="space-y-3">
+                {notificationList
+                    .slice(0, visibleCount)
+                    .map((n) => {
+                        const avatar = getAvatar(n);
+                        const notificationName =
+                            getNotificationName(n);
+
+                        const isImage =
+                            typeof avatar === "string" &&
+                            avatar.length > 0 &&
+                            (
+                                avatar.startsWith("http://") ||
+                                avatar.startsWith("https://") ||
+                                avatar.startsWith("/")
+                            );
+
+                        const avatarColor =
+                            getColor(notificationName);
+
+                        return (
+                            <li
+                                key={n.id}
+                                onClick={() => handleClick(n)}
+                                className={`flex items-start p-4 rounded-lg shadow-sm cursor-pointer border transition-all duration-200 ${
+                                    n.read
+                                        ? "bg-[var(--bg-color)] text-[var(--text-color)] border-green-200 hover:shadow-md"
+                                        : "border-blue-800 border-2 hover:shadow-md"
+                                }`}
+                            >
+                                {/* Avatar */}
+                                <div className="relative flex-shrink-0 mr-3">
+                                    {isImage ? (
+                                        <img
+                                            src={avatar}
+                                            alt={notificationName}
+                                            className="w-12 h-12 rounded-full object-cover"
+                                        />
+                                    ) : (
+                                        <div
+                                            className={`w-12 h-12 rounded-full ${avatarColor} flex items-center justify-center text-white font-semibold text-xl`}
+                                        >
+                                            {getInitial(notificationName)}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Notification content */}
+                                <div className="flex-1 min-w-0">
+                                    <p className="text-sm">
+                                        {renderMessage(n)}
+                                    </p>
+
+                                    <span className="text-xs mt-1 block text-gray-500">
+                                        {formatDate(n.created_at)}
+                                    </span>
+                                </div>
+
+                                {/* Unread indicator */}
+                                {!n.read && (
+                                    <span className="ml-3 w-3 h-3 bg-blue-500 rounded-full mt-2 flex-shrink-0" />
+                                )}
+                            </li>
+                        );
+                    })}
+            </ul>
+
+            {/* Read more */}
+            {visibleCount < notificationList.length && (
+                <div className="text-center mt-6">
+                    <button
+                        type="button"
+                        onClick={() =>
+                            setVisibleCount((prev) => prev + 10)
+                        }
+                        className="px-6 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 transition duration-200"
+                    >
+                        Read More Notifications
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+};
+
+export default NotificationPage;

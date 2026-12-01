@@ -900,10 +900,40 @@ return (
 
 
           {/* CONTENT */}
-          {post?.content && (
-            <p className="cursor-pointer sm:w-96 w-72 mx-auto my-3 text-[14px] font-semibold text-white break-words">
-              {post.content}
-            </p>
+                    
+          {post.user?.upgrade?.profile_type === "question_page" &&
+          post.user?.upgrade?.status === "approved" &&
+          post.user?.approved_questions?.length > 0 ? (
+
+              <div className="sm:max-w-xl w-full sm:px-8 px-4 mx-auto my-3 text-[14px] font-semibold text-white break-words">
+
+                  {post.user.approved_questions.map((item) => (
+                      <div key={item.id} className="mb-4">
+
+                          {/* QUESTION */}
+                          <p className="whitespace-pre-wrap break-words">
+                              {item.question}
+                          </p>
+
+                          {/* ANSWER */}
+                          <p className="whitespace-pre-wrap break-words mt-2">
+                              <span className="font-bold">Answer: </span>
+                              {item.answer}
+                          </p>
+
+                      </div>
+                  ))}
+
+              </div>
+
+          ) : (
+
+              /* NORMAL POST CONTENT */
+              post?.content && (
+                  <p className="cursor-pointer sm:w-96 w-72 mx-auto my-3 text-[14px] font-semibold text-white break-words">
+                      {post.content}
+                  </p>
+              )
           )}
 
         </div>

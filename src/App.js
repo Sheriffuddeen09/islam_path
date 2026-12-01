@@ -59,6 +59,7 @@ import PendingJobs from "./job/PendingJob";
 import Jobs from "./job/Jobs";
 import JobDetails from "./job/JobDetails";
 import AdminAdvertisementApproval from "./advertisement/AdminAdvertisementApproval";
+import AuthorPublic from "./pages/Author/AuthorPublic";
 import SelectAdvertisementVisibility from "./advertisement/SelectAdvertisementVisibility"
 import RealtimeListener from "./components/RealtimeListener";
 import { useAuth } from "./layout/AuthProvider";
@@ -172,7 +173,7 @@ function App() {
 
 
 
-    // Component unreadCount
+    // Component unreadCount page
     const [show, setShow] = useState(false)
     const [jobProfile, setJobProfile] = useState(null);
     const [showSuccessModal, setShowSuccessModal] = useState(false);
@@ -1078,7 +1079,7 @@ const previousReel = () => {
       <Routes>
 
       <Route
-          path="/student/dashboard"
+          path="/user/dashboard"
           element={
             <ProtectedRoute allowedRoles={["student"]}>
               <StudentDashboard onCreated={handleVideoCreated} handlePostCreated={handlePostCreated} user={user} setUser={setUser}
@@ -1283,7 +1284,26 @@ const previousReel = () => {
           />}>
 
         
-
+      <Route
+          path="/authors/:username"
+          element={<AuthorPublic 
+            handleMessageOpen={handleMessageOpen} 
+            jobProfile={jobProfile}
+            setJobProfile={setJobProfile}
+            fetchJobProfile={fetchJobProfile}
+            show={show}
+            setShow={setShow}
+            showSuccessModal={showSuccessModal} 
+            setShowSuccessModal={setShowSuccessModal}
+            showAdvertisement={showAdvertisement} setShowAdvertisement={setShowAdvertisement}
+            showJobCreate={showJobCreate} setShowJobCreate={setShowJobCreate}
+            handleVideoClick={handleVideoClick}
+            videoCount={videoCount} 
+            currentUser={authUser ?? user} 
+            setMessages={setMessages} togglePopup={togglePopup} setActiveChat={setActiveChat}
+             />}
+      />
+    
       <Route path="/about" element={<About />} />
       <Route path="/privacy-policy" element={<PrivacyPolicy />} />
       <Route path="/contact-us" element={<ContactSupport />} />
@@ -1490,7 +1510,7 @@ const previousReel = () => {
           />
         </ProtectedRoute>
       } />
-
+{/* /student/da */}
       <Route path="/product/:id" element={
         <ProtectedRoute>
           <SingleProduct products={products} setProducts={setProducts} />

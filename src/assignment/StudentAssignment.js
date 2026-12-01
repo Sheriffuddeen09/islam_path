@@ -6,7 +6,7 @@ import toast, { Toaster } from "react-hot-toast";
 
 
 export default function StudentAssignment() {
-  /* ------------------ STATE ------------------ */
+  /* ------------------ STATE save-progress ------------------ */
    const { token } = useParams();
   const navigate = useNavigate();
   const [assignment, setAssignment] = useState({ questions: [ ] });
@@ -178,21 +178,25 @@ const submit = async (source = "manual") => {
  const [navLoading, setNavLoading] = useState(null);
 
 const saveProgress = async () => {
-  if (!assignment || saving) return;
+  if (!assignment?.id || saving) return;
 
   setSaving(true);
+
   try {
     await api.post("/api/assignments/save-progress", {
       assignment_id: assignment.id,
       answers,
       current_index: currentIndex,
-      remaining_seconds: timeLeft,
     });
   } catch (err) {
-    console.error("Failed to save progress:", err.response?.data || err);
+    console.error(
+      "Failed to save progress:",
+      err.response?.data || err
+    );
   } finally {
     setSaving(false);
   }
+
 };
 
 

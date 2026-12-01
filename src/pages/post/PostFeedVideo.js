@@ -13,6 +13,7 @@ import ProductFeedBlock from "./ProductFeedBlock";
 
 import SidebarLeft from "../homepageComponent/SideBarLeft";
 import SidebarRight from "../homepageComponent/SidebarRight";
+import { useAuth } from "../../layout/AuthProvider";
 
 
 export default function PostFeedVideo({
@@ -95,9 +96,7 @@ export default function PostFeedVideo({
 
     const [feedEnded, setFeedEnded] = useState(false);
 
-    // --------------------------------------------------
-    // PAGINATION STATES
-    // --------------------------------------------------
+    const {authUser} = useAuth()
 
     const [hasMorePosts, setHasMorePosts] = useState(true);
 
@@ -107,9 +106,9 @@ export default function PostFeedVideo({
 
     const [waitingForNetwork, setWaitingForNetwork] = useState(false);
 
-    // --------------------------------------------------
-    // PAGINATION REFS
-    // --------------------------------------------------
+   const [followedUserIds, setFollowedUserIds] = useState([]);
+    const [followIdsLoaded, setFollowIdsLoaded] = useState(false);
+
 
     const feedSessionRef = useRef(null);
 
@@ -126,9 +125,43 @@ export default function PostFeedVideo({
     // Last video / pagination observer.
     const lastVideoRef = useRef(null);
 
-    // --------------------------------------------------
-    // FETCH VIDEO FEED
-    // --------------------------------------------------
+    
+    useEffect(() => {
+        let cancelled = false;
+    
+        const fetchFollowingIds = async () => {
+            try {
+                const response = await api.get("/api/following/ids", {
+                    withCredentials: true,
+                });
+    
+                if (!cancelled) {
+                    setFollowedUserIds(
+                        (response.data.following_ids || []).map(Number)
+                    );
+                }
+            } catch (error) {
+                console.error("Unable to load following users:", error);
+            } finally {
+                if (!cancelled) {
+                    setFollowIdsLoaded(true);
+                }
+            }
+        };
+    
+        if (authUser?.id) {
+            fetchFollowingIds();
+        } else {
+            setFollowedUserIds([]);
+            setFollowIdsLoaded(true);
+        }
+    
+        return () => {
+            cancelled = true;
+        };
+    }, [authUser?.id]);
+    
+    
 
     const fetchPosts = useCallback(
         async (isRefresh = false, isLoadMore = false) => {
@@ -984,7 +1017,9 @@ export default function PostFeedVideo({
     // --------------------------------------------------
 
     const videoCardProps = (post) => ({
-
+        followedUserIds,
+        setFollowedUserIds,
+        followIdsLoaded,
         post,
         setPosts,
 

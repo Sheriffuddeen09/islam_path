@@ -13,6 +13,7 @@ import {
   Loader2,
   Tags,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const PROFILE_TYPES = [
   {
@@ -48,7 +49,6 @@ export default function ProfileUpgradeModal({
 }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [generatingLink, setGeneratingLink] = useState(false);
 
   const [badgeBalance, setBadgeBalance] = useState(0);
   const [upgradeCost, setUpgradeCost] = useState(50);
@@ -147,122 +147,77 @@ export default function ProfileUpgradeModal({
   };
 
   const handleSave = async () => {
-  if (!upgradeName.trim()) {
-    toast.error("Enter your upgrade name.");
-    return;
-  }
+    if (!upgradeName.trim()) {
+        toast.error("Enter your upgrade name.");
+        return;
+    }
 
-  if (
-    profileType === "question_page" &&
-    categories.length === 0
-  ) {
-    toast.error("Select at least one question category.");
-    return;
-  }
+    if (profileType === "question_page" && categories.length === 0) {
+        toast.error("Select at least one question category.");
+        return;
+    }
 
-  if (!hasUpgrade && badgeBalance < upgradeCost) {
-    toast.error(`You need ${upgradeCost} badges to upgrade.`);
-    return;
-  }
+    if (!hasUpgrade && badgeBalance < upgradeCost) {
+        toast.error(`You need ${upgradeCost} badges to upgrade.`);
+        return;
+    }
 
-  try {
-    setSaving(true);
-
-    const response = await api.post(
-      "/api/profile-upgrade",
-      {
-        upgrade_name: upgradeName.trim(),
-        profile_type: profileType,
-        tag_enabled: tagEnabled,
-        question_categories: categories,
-        business_description:
-          profileType === "marketer"
-            ? businessDescription
-            : null,
-      },
-      { withCredentials: true }
-    );
-
-    setUpgrade(response.data.upgrade);
-    setHasUpgrade(true);
-
-    setBadgeBalance(Number(response.data.badge_balance));
-
-    setSubscriptionUrl(
-      response.data.upgrade?.subscription_url || ""
-    );
-
-    onUpgradeSaved?.(response.data.user);
-
-    toast.success(response.data.message);
-
-    // Close only after successful API response
-    onClose();
-
-  } catch (error) {
-    console.error("Profile upgrade error:", error);
-
-    toast.error(
-      error.response?.data?.message ||
-      "Unable to save profile upgrade."
-    );
-  } finally {
-    setSaving(false);
-  }
-};
-
-console.log("Upgrade successful. Closing modal...");
-console.log("onClose function:", onClose);
-
-   
-
-  const handleGenerateLink = async () => {
     try {
-        setGeneratingLink(true);
+        setSaving(true);
 
         const response = await api.post(
-            "/profile-upgrade/generate-author-link"
+            "/api/profile-upgrade",
+            {
+                upgrade_name: upgradeName.trim(),
+                profile_type: profileType,
+                tag_enabled: tagEnabled,
+                question_categories: categories,
+                business_description:
+                    profileType === "marketer"
+                        ? businessDescription
+                        : null,
+            },
+            { withCredentials: true }
         );
 
-        setSubscriptionUrl(response.data.link);
+        const updatedUpgrade = response.data.upgrade;
 
-        toast.success(response.data.message);
+        // Construct updated user with the new upgrade immediately.
+        const updatedUser = {
+            ...(response.data.user || currentUser),
+            upgrade: updatedUpgrade,
+        };
+
+        setUpgrade(updatedUpgrade);
+        setHasUpgrade(true);
+
+        setBadgeBalance(Number(response.data.badge_balance));
+
+        setSubscriptionUrl(
+            updatedUpgrade?.subscription_url || ""
+        );
+
+        // Update parent component states.
+        onUpgradeSaved?.(updatedUser);
+
+        toast.success(response.data.message || "Profile upgrade successful.");
+
+        onClose();
+
     } catch (error) {
-        if (error.response?.status === 409) {
-            toast.success("Your author profile is already created.");
-
-            // Optionally display or navigate to the returned public URL.
-            if (error.response.data.public_url) {
-                setSubscriptionUrl(error.response.data.public_url);
-            }
-
-            return;
-        }
+        console.error("Profile upgrade error:", error);
 
         toast.error(
             error.response?.data?.message ||
-            "Unable to generate author setup link."
+            "Unable to save profile upgrade."
         );
     } finally {
-        setGeneratingLink(false);
+        setSaving(false);
     }
 };
+ 
 
-  const handleCopyLink = async () => {
-    if (!subscriptionUrl) {
-      toast.error("Generate your author link first.");
-      return;
-    }
-
-    try {
-      await navigator.clipboard.writeText(subscriptionUrl);
-
-      toast.success("Link copied!");
-    } catch {
-      toast.error("Unable to copy link.");
-    }
-  };
-
+   
   const selectedType = PROFILE_TYPES.find(
     (item) => item.value === profileType
   );
@@ -323,6 +278,9 @@ console.log("onClose function:", onClose);
                   <p className="text-xl font-bold text-green-600">
                     {badgeBalance}
                   </p>
+                  {badgeBalance < upgradeCost && (
+                        <Link to={'/contact'} className="font-bold text-blue-700 text-sm ">Inquiry for more Badges 🏅</Link>
+                        )}
                 </div>
 
                 <div className="text-right">
@@ -521,64 +479,11 @@ console.log("onClose function:", onClose);
 
               {/* Author */}
 
-              {profileType === "author" && (
-                <div className="mb-5 rounded-xl border border-purple-200 bg-purple-50 p-4 dark:border-purple-900 dark:bg-purple-950/20">
-                  <h3 className="font-semibold">
-                    Author Link
-                  </h3>
-
-                  <p className="mt-1 text-sm">
-                    Generate a unique link for people to follow or subscribe to your profile.
-                  </p>
-
-                  {subscriptionUrl && (
-                    <div className="mt-3 break-all rounded-lg bg-white p-3 text-sm dark:bg-gray-800">
-                      {subscriptionUrl}
-                    </div>
-                  )}
-
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={handleGenerateLink}
-                      disabled={
-                        generatingLink ||
-                        !hasUpgrade ||
-                        upgrade?.profile_type !== "author"
-                      }
-                      className="flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                    >
-                      {generatingLink ? (
-                        <Loader2
-                          size={16}
-                          className="animate-spin"
-                        />
-                      ) : (
-                        <RefreshCw size={16} />
-                      )}
-
-                      Generate Link
-                    </button>
-
-                    {subscriptionUrl && (
-                      <button
-                        type="button"
-                        onClick={handleCopyLink}
-                        className="flex items-center gap-2 rounded-lg border border-purple-300 px-4 py-2 text-sm font-semibold"
-                      >
-                        <Link2 size={16} />
-                        Copy
-                      </button>
-                    )}
-                  </div>
-
                   {!hasUpgrade && (
                     <p className="mt-2 text-xs text-purple-600">
                       Save your Author profile before generating your link.
                     </p>
                   )}
-                </div>
-              )}
 
               {/* Preview */}
 
@@ -633,6 +538,7 @@ console.log("onClose function:", onClose);
                   : `Upgrade (${upgradeCost} badges)`}
               </button>
             </div>
+
           </>
         )}
       </div>

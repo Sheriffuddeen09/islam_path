@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import api from "../../Api/axios";
-import { useAuth } from "../../layout/AuthProvider";
+import { useParams } from "react-router-dom";
+import api from "../../Api/axios"; 
 import toast, { Toaster } from "react-hot-toast";
-
+import { Clock, Plus, MessageCircle } from "lucide-react";
 
 
 export default function AdminAdded({togglePopup, setActiveChat, setMessages }) {
@@ -93,7 +92,7 @@ export default function AdminAdded({togglePopup, setActiveChat, setMessages }) {
               setLoadingMessages(false)
             }
           }}
-          className="mt-1 px-4 bg-blue-800 hover:bg-blue-700 text-white text-sm py-3 rounded-lg"
+          className="inline-flex items-center gap-2 px-2 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white font-semibold text-sm transition"
         >{ loadingMessages ?
           <span className="
                 animate-spin
@@ -105,25 +104,33 @@ export default function AdminAdded({togglePopup, setActiveChat, setMessages }) {
                 rounded-full inline-flex items-center gap-2
             " />
           :
-          "💬 Message"}
+           <>
+          <MessageCircle size={15} />
+          Message
+      </>}
         </button>
     )}
 
       {status === "pending" && (
-        <button disabled className="bg-gray-500 text-sm  text-gray-300 px-5 py-2 rounded-lg">
-          ⏳ Pending
+        <button disabled className="inline-flex items-center gap-2 px-2 py-2.5 rounded-xl bg-gray-200 hover:bg-gray-300 disabled:opacity-50 text-gray-600 font-semibold text-sm transition">
+          <Clock size={15} />
+          Pending
+                                       
         </button>
       )}
 
       {status === "none" && (
-        <button onClick={sendFriendRequest} className="bg-green-800 px-5 py-2 rounded">
+        <button onClick={sendFriendRequest} className="inline-flex items-center gap-2 px-2 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold text-sm transition">
           {
             btnLoading ?
              <p className=" rounded-lg text-xs flex items-center gap-2">
       <span className="animate-spin h-6 w-6 my-10 border-2 border-white border-t-transparent rounded-full"></span>
     </p>
           :
-          "➕ Add Friend"
+           <>
+          <Plus size={15} />
+          Add Friend
+      </>
         }
         </button>
       )}

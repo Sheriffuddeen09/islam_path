@@ -1,5 +1,5 @@
 import PostOptions from "./PostOption";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../layout/AuthProvider";
 import { useEffect, useRef, useState } from "react";
 import Notification from "../../notification/Notification";
@@ -12,7 +12,6 @@ import { MessageCircle, X, Check, Send,  BadgeCheck,
     Globe,
     BookOpen,
     BriefcaseBusiness, } from "lucide-react";
-import { Repost } from "./Repost";
 import EmojiPicker from "emoji-picker-react";
 import ReelViewerModal from "../reel/ReelViewerModal";
 import LiveViewer from "../../live/LiveViewer";
@@ -26,7 +25,7 @@ sendReeling, setSendReeling, closeViewer, nextReel, previousReel, selectedReel, 
 open, setOpen, openReport, setOpenReport, showImagePicker, setShowImagePicker, messageOpenShared,
 setMessageOpenShared, shareds, setShareds, setMyReels, setReelUsers, selectedReelIndex, selectedUserIndex, setMediaIndex,
 mediaIndex, setProgress, progress, setMessage, message, setReaction, reaction, setShowOptions, showOptions,
-video, setVideo
+video, setVideo, followedUserIds, setFollowedUserIds, followIdsLoaded,
  }) {
 
   const {user} = useAuth()
@@ -43,12 +42,10 @@ video, setVideo
   const [selectedChats, setSelectedChats] = useState([]);
   const [sending, setSending] = useState(false);
   const [ showUsersPopup, setShowUsersPopup] = useState(false);
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [followedUserIds, setFollowedUserIds] = useState([]);
-  const [followIdsLoaded, setFollowIdsLoaded] = useState(false);
-  const [followLoadingId, setFollowLoadingId] = useState(null);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false); 
   const { user: authUser } = useAuth();
   
+  const [followLoadingId, setFollowLoadingId] = useState(null);
   
   const postRef = useRef();
 
@@ -574,51 +571,29 @@ useEffect(() => {
       };
 
 
+
+
 const loggedInUser = authUser ?? user;
 
-useEffect(() => {
-    let cancelled = false;
+// The user who owns the content being displayed
+const targetProfile = post?.user ?? post;
 
-    const fetchFollowingIds = async () => {
-        try {
-            const response = await api.get("/api/following/ids", {
-                withCredentials: true,
-            });
+const targetUserId = Number(targetProfile?.id);
+const loggedInUserId = Number(loggedInUser?.id);
 
-            if (!cancelled) {
-                setFollowedUserIds(
-                    (response.data.following_ids || []).map(Number)
-                );
-            }
-        } catch (error) {
-            console.error("Unable to load following users:", error);
-        } finally {
-            if (!cancelled) {
-                setFollowIdsLoaded(true);
-            }
-        }
-    };
+const sameUser =
+    loggedInUserId > 0 &&
+    loggedInUserId === targetUserId;
 
-    if (loggedInUser?.id) {
-        fetchFollowingIds();
-    } else {
-        setFollowIdsLoaded(true);
-    }
+// Check approved upgrade
+const isProfileUpgraded =
+    String(targetProfile?.upgrade?.status ?? "").toLowerCase() === "approved";
 
-    return () => {
-        cancelled = true;
-    };
-}, [loggedInUser?.id]);
+// Check chat list
+const isUserInChatList = (userId) => {
+    if (!userId || !Array.isArray(chats)) return false;
 
-
-
-const isUserInChatList = (targetUserId) => {
-    if (!targetUserId || !Array.isArray(chats)) {
-        return false;
-    }
-
-    const targetId = Number(targetUserId);
-    const authId = Number(loggedInUser?.id);
+    const targetId = Number(userId);
 
     return chats.some((chat) => {
         const ids = [
@@ -626,125 +601,101 @@ const isUserInChatList = (targetUserId) => {
             chat?.student_id,
             chat?.user_one_id,
             chat?.user_two_id,
-            chat?.other_user?.id,
-            chat?.other?.id,
             chat?.teacher?.id,
             chat?.student?.id,
-
+            chat?.user_one?.id,
+            chat?.user_two?.id,
+            chat?.other_user?.id,
+            chat?.other?.id,
             ...(Array.isArray(chat?.users)
-                ? chat.users.map((u) => u?.id)
+                ? chat.users.map(u => u?.id)
                 : []),
         ]
-            .filter((id) => id !== null && id !== undefined)
+            .filter(id => id !== null && id !== undefined)
             .map(Number);
 
-        return ids.includes(targetId) && targetId !== authId;
+        return ids.includes(targetId);
     });
 };
 
-
-const targetUserId = Number(post?.user?.id);
-
-const sameUser =
-    Number(loggedInUser?.id) === targetUserId;
-
-const sameRole =
-    String(loggedInUser?.role ?? "").toLowerCase() ===
-    String(post?.user?.role ?? "").toLowerCase();
-
-const validRole = ["admin", "student"].includes(
-    String(loggedInUser?.role ?? "").toLowerCase()
-);
-
-const targetInChat = isUserInChatList(targetUserId);
-
-const alreadyFollowing = followedUserIds.some(
-    (id) => Number(id) === targetUserId
-);
+const alreadyFollowing = Array.isArray(followedUserIds) &&
+    followedUserIds.some(id => Number(id) === targetUserId);
 
 const showFollowButton = Boolean(
     followIdsLoaded &&
-    loggedInUser?.id &&
-    post?.user?.id &&
+    loggedInUserId > 0 &&
+    targetUserId > 0 &&
     !sameUser &&
-    sameRole &&
-    validRole &&
-    !targetInChat &&
+    isProfileUpgraded &&
+    !isUserInChatList(targetUserId) &&
     !alreadyFollowing
 );
 
-const handleFollow = async (targetUserId) => {
-    if (!targetUserId) return;
+console.log("FOLLOW DEBUG:", {
+    loggedInUserId,
+    loggedInRole: loggedInUser?.role,
+    targetUserId,
+    targetRole: targetProfile?.role,
+    upgrade: targetProfile?.upgrade,
+    isProfileUpgraded,
+    isInChatList: isUserInChatList(targetUserId),
+    alreadyFollowing,
+    followIdsLoaded,
+    showFollowButton,
+});
 
-    const numericTargetId = Number(targetUserId);
+const handleFollow = async (userId) => {
+    const numericTargetId = Number(userId);
 
-    if (followLoadingId === numericTargetId) return;
-
-    if (numericTargetId === Number(loggedInUser?.id)) return;
-
-    const role = String(loggedInUser?.role ?? "").toLowerCase();
-    const targetRole = String(post?.user?.role ?? "").toLowerCase();
-
-    if (role !== targetRole) {
-        toast.error("You can only follow users with the same role.");
+    if (!numericTargetId || followLoadingId === numericTargetId) {
         return;
     }
 
-    if (!["admin", "student"].includes(role)) {
-        return;
-    }
+    if (numericTargetId === loggedInUserId) return;
 
     if (isUserInChatList(numericTargetId)) {
         toast.error("This user is already in your chat list.");
         return;
     }
 
-    if (
-        followedUserIds.some(
-            (id) => Number(id) === numericTargetId
-        )
-    ) {
-        return;
-    }
+    if (followedUserIds.includes(numericTargetId)) return;
 
-    // Hide the button immediately.
-    setFollowedUserIds((prev) => [
-        ...prev,
-        numericTargetId,
-    ]);
+    // Update the shared state so every post hides the button.
+    setFollowedUserIds(prev =>
+        prev.includes(numericTargetId)
+            ? prev
+            : [...prev, numericTargetId]
+    );
 
     setFollowLoadingId(numericTargetId);
 
     try {
-        const response = await api.post(
+        const { data } = await api.post(
             `/api/users/${numericTargetId}/follow`,
             {},
-            {
-                withCredentials: true,
-            }
+            { withCredentials: true }
         );
 
         toast.success(
-            response.data.message || "You are now following this user."
+            data.message || "You are now following this user."
         );
 
     } catch (error) {
-        console.error("Failed to follow user:", error);
-
-        // Restore the button if Laravel rejects the request.
-        setFollowedUserIds((prev) =>
-            prev.filter((id) => Number(id) !== numericTargetId)
+        // Restore the button on failure.
+        setFollowedUserIds(prev =>
+            prev.filter(id => id !== numericTargetId)
         );
 
         toast.error(
             error.response?.data?.message ||
             "Unable to follow this user."
         );
-
     } finally {
         setFollowLoadingId(null);
     }
 };
+
+
 
 
 const handleHidePost = async (postId) => {
@@ -773,7 +724,6 @@ const handleHidePost = async (postId) => {
     }  
 };
 
-
 const UpgradeBadge = ({ upgrade }) => {
     if (!upgrade || upgrade.status !== "approved") {
         return null;
@@ -783,19 +733,16 @@ const UpgradeBadge = ({ upgrade }) => {
 
     const types = {
         question_page: {
-            label: "Page",
             Icon: Globe,
             color: "text-blue-500",
         },
         author: {
-            label: "Author",
             Icon: BookOpen,
-            color: "text-purple-500",
+            color: "text-blue-500",
         },
         marketer: {
-            label: "Marketer",
             Icon: BriefcaseBusiness,
-            color: "text-green-500",
+            color: "text-blue-500",
         },
     };
 
@@ -814,12 +761,47 @@ const UpgradeBadge = ({ upgrade }) => {
                 stroke="white"
             />
 
-            <Icon size={14} />
-
-            {item.label}
         </span>
     );
 };
+
+const UpgradeIcon = ({ upgrade }) => {
+    if (!upgrade || upgrade.status !== "approved") {
+        return null;
+    }
+
+    const profileType = upgrade.profile_type;
+
+    const types = {
+        question_page: {
+            Icon: Globe,
+            color: "text-blue-500",
+        },
+        author: {
+            Icon: BookOpen,
+            color: "text-blue-500",
+        },
+        marketer: {
+            Icon: BriefcaseBusiness,
+            color: "text-blue-500",
+        },
+    };
+
+    const item = types[profileType];
+
+    if (!item) return null;
+
+    const Icon = item.Icon;
+
+    return (
+        <span className={`inline-flex items-center gap-1 text-xs font-semibold ${item.color}`}>
+            <Icon size={10} />
+
+        </span>
+    );
+};
+
+
 
 
   return (
@@ -877,13 +859,19 @@ const UpgradeBadge = ({ upgrade }) => {
               <div className="flex flex-wrap items-center gap-2">
                     <Link to={`/profile/${post.reposted_by?.id}`}>
                         <p className="font-semibold text-[var(--text-color)] text-sm">
-                            {post.reposted_by?.name}
+                            {post.reposted_by?.name?.length > 9
+                                ? `${post.reposted_by.name.slice(0, 9)}...`
+                                : post.reposted_by?.name}
                         </p>
                     </Link>
 
                     <UpgradeBadge upgrade={post.reposted_by?.upgrade} />
                 </div>
-              <p className="text-xs">{post.created_at}</p>
+             <div className="inline-flex gap-2 items-center">
+            <UpgradeIcon upgrade={post.reposted_by?.upgrade} />
+            <span>•</span>
+            <p className="text-xs">{post.created_at}</p>
+          </div>
             </div>
              
             </div>
@@ -1000,15 +988,37 @@ const UpgradeBadge = ({ upgrade }) => {
               <div className="flex flex-wrap items-center gap-2">
                   <Link to={`/profile/${post.user?.id}`}>
                       <p className="font-semibold text-sm">
-                          {post.user?.name}
+                          {post.user?.name?.length > 9
+                              ? `${post.user.name.slice(0, 9)}...`
+                              : post.user?.name}
                       </p>
                   </Link>
 
                   <UpgradeBadge upgrade={post.user?.upgrade} />
               </div>
-              <p className="text-xs">{post.is_repost
+              <div className="inline-flex gap-2 items-center">
+              <UpgradeIcon upgrade={post.user?.upgrade} />
+              <span>•</span>
+              <p className="text-xs">
+              {post.is_repost
                 ? post.original_created_at
-                : post.created_at}</p>
+                : post.created_at}
+            </p>
+
+               {post.is_advertisement === true && (
+              <p className="text-xs inline-flex gap-1 items-center font-semibold text-gray-500">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" 
+                class='size-4'>
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4.26 10.147a60.438 60.438 0 0 0-.491 6.347A48.62 48.62 0 0 1 12 20.904a48.62 48.62 0 0 1 8.232-4.41 60.46 60.46 0 0 0-.491-6.347m-15.482 0a50.636 50.636 0 0 0-2.658-.813A59.906 59.906 0 0 1 12 3.493a59.903 59.903 0 0 1 10.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.717 50.717 0 0 1 12 13.489a50.702 50.702 0 0 1 7.74-3.342M6.75 15a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm0 0v-3.675A55.378 55.378 0 0 1 12 8.443m-7.007 11.55A5.981 5.981 0 0 0 6.75 15.75v-1.5" />
+                </svg>
+
+                {post.advertisement?.type === "advertisement"
+                  ? "Advertisement"
+                  : "Sponsorship"}
+              </p>
+            )}
+          </div>
+          
             </div>
           </div>
     

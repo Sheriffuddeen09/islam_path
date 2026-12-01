@@ -19,7 +19,8 @@ import { LayoutDashboard, Home, Library, PlusSquare, Settings,  Users, FileText,
   History,
   Proportions,
   Video, FilePlus, Clipboard, MessageSquare,
-MessageCircle} from "lucide-react";
+MessageCircle,
+UserCheck2Icon} from "lucide-react";
 import ChatPage from "../chat/chatbox/Chatpage";
 import CreateProposal from "../pages/mentor/CreateProposal";
 import ProposalTeacherRequests from "../pages/mentor/ProposalTeacherRequests";
@@ -33,6 +34,7 @@ import CreateProduct from "../pages/sales/CreateProduct";
 import MyProducts from "../pages/sales/MyProduct";
 import MyProductReviews from "../pages/sales/MyProductReviews";
 import MyQuestionPage from "../components/MyQuestionPage";
+import AuthorDashboard from "../pages/Author/AuthorDashboard";
 
 export default function StudentDashboard ({ chats, image, setImage, postComments, setPostComments, loading, setLoading, showUsersPopup, setShowUsersPopup,
         newComment, setNewComment, showEmoji, setShowEmoji, emojiList, setEmojiList, handlePostCreated,
@@ -307,7 +309,7 @@ const upgradeRequiredItems = [16, 17, 18, 19];
             { id: 17, label: "Product List", icon: Clipboard },
             {
                   id: 18,
-                  label: "",
+                  label: " Promote Product Visibility",
                   icon: BarChart3,
                   path: "/dashboard/product-visibility",
               },
@@ -536,17 +538,31 @@ const upgradeRequiredItems = [16, 17, 18, 19];
                 Live Video
               </li>
 
-                {authUser?.upgrade?.status === "approved" && (
+                {authUser?.upgrade?.status === "approved" && authUser.upgrade.profile_type === "question_page" && (
                   <li
-                onClick={() => {handleVisible(22);  handleOpenModel(); }}
+                onClick={() => {handleVisible(51);  handleOpenModel(); }}
                 className={`flex items-center gap-2 p-2 rounded-lg text-sm font-semibold cursor-pointer ${
-                  visible ===22
+                  visible === 51
                     ? "bg-gray-500 text-white"
                 : "bg-transparent hover:bg-gray-500 hover:text-gray-100"
                 }`}
               >
                       <MessageCircle size={18} />
                       Manage Questions
+                  </li>
+              )}
+
+              {authUser?.upgrade?.status === "approved" &&  authUser.upgrade.profile_type === "author" && (
+                  <li
+                onClick={() => {handleVisible(52);  handleOpenModel(); }}
+                className={`flex items-center gap-2 p-2 rounded-lg text-sm font-semibold cursor-pointer ${
+                  visible === 52
+                    ? "bg-gray-500 text-white"
+                : "bg-transparent hover:bg-gray-500 hover:text-gray-100"
+                }`}
+              >
+                      <UserCheck2Icon size={18} />
+                      Author Profile
                   </li>
               )}
             </ul>
@@ -623,13 +639,13 @@ const upgradeRequiredItems = [16, 17, 18, 19];
                     )}
 
                     {/* PRODUCT VISIBILITY */}
-                    {item.id === 18 && hasUpgradedProfile && (
+                    {item.id === 18 &&(
                         <Link
-                            className="text-[var(--text-color)] relative right-5"
+                            className="text-[var(--text-color)]"
                             to="/dashboard/product-visibility"
                             onClick={(e) => e.stopPropagation()}
                         >
-                            Promote Product Visibility
+                           
                         </Link>
                     )}
 
@@ -786,19 +802,33 @@ const upgradeRequiredItems = [16, 17, 18, 19];
                     Live Video
                   </li>
 
-                  {authUser?.upgrade?.status === "approved" &&(
-                  <li
-                onClick={() => {handleVisible(22);  handleOpenModel(); }}
-                className={`flex items-center gap-2 p-2 rounded-lg text-sm font-semibold cursor-pointer ${
-                  visible ===22
-                    ? "bg-gray-500 text-white"
-                : "bg-transparent hover:bg-gray-500 hover:text-gray-100"
-                }`}
-              >
-                      <MessageCircle size={18} />
-                      Manage Questions
-                  </li>
-              )}
+                  {authUser?.upgrade?.status === "approved" && authUser.upgrade.profile_type === "question_page" && (
+                    <li
+                  onClick={() => {handleVisible(51);  handleOpenModel(); }}
+                  className={`flex items-center gap-2 p-2 rounded-lg text-sm font-semibold cursor-pointer ${
+                    visible === 51
+                      ? "bg-gray-500 text-white"
+                  : "bg-transparent hover:bg-gray-500 hover:text-gray-100"
+                  }`}
+                >
+                        <MessageCircle size={18} />
+                        Manage Questions
+                    </li>
+                )}
+  
+                {authUser?.upgrade?.status === "approved" &&  authUser.upgrade.profile_type === "author" && (
+                    <li
+                  onClick={() => {handleVisible(52);  handleOpenModel(); }}
+                  className={`flex items-center gap-2 p-2 rounded-lg text-sm font-semibold cursor-pointer ${
+                    visible === 52
+                      ? "bg-gray-500 text-white"
+                  : "bg-transparent hover:bg-gray-500 hover:text-gray-100"
+                  }`}
+                >
+                        <UserCheck2Icon size={18} />
+                        Author Profile
+                    </li>
+                )}
 
                   </ul> {/* Actual Menu */}
                        <div className= "">
@@ -873,13 +903,13 @@ const upgradeRequiredItems = [16, 17, 18, 19];
                     )}
 
                     {/* PRODUCT VISIBILITY */}
-                    {item.id === 18 && hasUpgradedProfile && (
+                    {item.id === 18 && (
                         <Link
-                            className="text-[var(--text-color)] relative right-12"
+                            className="text-[var(--text-color)]"
                             to="/dashboard/product-visibility"
                             onClick={(e) => e.stopPropagation()}
                         >
-                            Promote Product Visibility
+                           
                         </Link>
                     )}
 
@@ -927,13 +957,18 @@ const upgradeRequiredItems = [16, 17, 18, 19];
                           <CreatePost handlePostCreated={handlePostCreated} />
                           </div>
                          <div className={`${visible === 4 ? 'block' : 'hidden'}`}>
-                         <Setting />
+                         <Setting setShowUpgradeModal={setShowUpgradeModal}
+                         showUpgradeModal={showUpgradeModal} />
                          </div>
 
                         <div className={`${visible === 51 ? 'block' : 'hidden'}`}>
                           <MyQuestionPage />
                           </div>
 
+                          <div className={`${visible === 52 ? 'block' : 'hidden'}`}>
+                          <AuthorDashboard />
+                          </div>
+                    {/*  */}
 
                          <div className={`${visible === 5 ? 'block' : 'hidden'}`}>
                             <GoLiveModal

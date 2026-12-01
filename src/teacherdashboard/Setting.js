@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "../Api/axios";
-import { Mail, Phone, MapPin, Calendar, Eye, EyeOff, User, UserX2, Download, Settings, BookOpen, TrafficCone, LogOut, LogInIcon, BookCheck, Palette, KeyRound, UserRound } from "lucide-react";
+import { Mail, Phone, MapPin, Calendar, Eye, EyeOff, User, UserX2, Download, Settings, BookOpen, 
+  TrafficCone, LogOut, LogInIcon, BookCheck, Palette, KeyRound, UserRound, BadgeCheck } from "lucide-react";
 import TeacherFormEdit from "./TeacherFormEdit";
 import TwoStepVerificationModal from "./TwoStepVerification";
 import SwitchAccountModal from "./SwitchAccountModal";
@@ -10,9 +11,10 @@ import { useAuth } from "../layout/AuthProvider";
 import PasskeysModal from "./PassKeysModal";
 import BiodataModal from "./BioDataModal";
 import toast from "react-hot-toast";
+import ProfileUpgradeModal from "../components/ProfileUpgradeModal";
 
 
-export default function Setting({editingTeacher, handleClose, handleUpdate, handleEdit}) {
+export default function Setting({editingTeacher, handleClose, handleUpdate, handleEdit, setShowUpgradeModal, showUpgradeModal}) {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(false);
@@ -28,6 +30,8 @@ export default function Setting({editingTeacher, handleClose, handleUpdate, hand
   type: "", // "success" | "error"
   message: "",
 });
+
+  const { authUser, setAuthUser } = useAuth();
 
   const {user} = useAuth()
 
@@ -274,6 +278,33 @@ const [visibleProfile, setVisibleProfile] = useState(1)
         </p>
       </button>
 
+        <button
+          onClick={() => {
+              if (profile?.upgrade?.status === "approved") {
+                  setShowUpgradeModal(true);
+              }
+          }}
+          disabled={profile?.upgrade?.status !== "approved"}
+          className={`bg-[var(--primary-color)] text-[var(--text-color)] transition rounded-xl shadow sm:p-5 p-3 flex flex-col items-start text-left ${
+              profile?.upgrade?.status === "approved"
+                  ? "hover:scale-[1.02] cursor-pointer"
+                  : "opacity-50 cursor-not-allowed"
+          }`}
+      >
+          <div className="p-3 rounded-full bg-green-100 text-green-600 mb-4">
+              <BadgeCheck size={24} />
+          </div>
+
+          <p className="sm:text-lg text-sm font-semibold text-[var(--text-color)]">
+              Edit Upgrade Profile
+          </p>
+
+          <p className="sm:text-sm text-xs whitespace-nowrap text-[var(--text-color)] mt-1">
+              {profile?.upgrade?.status === "approved"
+                  ? "Update your upgraded profile details"
+                  : "Upgrade your profile to unlock this feature"}
+          </p>
+      </button>
       {/* 2 */}
       <button
         onClick={() => setShowEditModal(true)}
@@ -821,6 +852,29 @@ const [visibleProfile, setVisibleProfile] = useState(1)
             checkBio(); // refresh status after closing
           }}
         />
+      )}
+
+
+      {showUpgradeModal && (
+          <ProfileUpgradeModal
+              onClose={() => setShowUpgradeModal(false)}
+              currentUser={authUser}
+              onUpgradeSaved={(updatedUser) => {
+                  // Update logged-in user
+                  setAuthUser((prev) => ({
+                      ...prev,
+                      ...updatedUser,
+                      upgrade: updatedUser.upgrade,
+                  }));
+
+                  // Update displayed profile immediately
+                  setProfile((prev) => ({
+                      ...prev,
+                      ...updatedUser,
+                      upgrade: updatedUser.upgrade,
+                  }));
+              }}
+          />
       )}
 
         {notification.show && (

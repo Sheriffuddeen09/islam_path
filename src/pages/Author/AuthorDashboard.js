@@ -1,73 +1,56 @@
-import React, { useEffect, useState } from "react";
-import api from "../../api";
-import toast from "react-hot-toast";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
-    FileText,
-    Eye,
-    Edit,
-    Trash2,
+    UserRound,
+    Edit3,
+    ExternalLink,
     Plus,
-    Save,
+    BookOpen,
+    ShoppingBag,
     Loader2,
+    RefreshCw,
+    Sparkles,
+    Copy,
+    X,
+    Check,
 } from "lucide-react";
+import toast from "react-hot-toast";
 
-const emptyArticle = {
-    title: "",
-    excerpt: "",
-    content: "",
-    category: "",
-    status: "draft",
-};
+import api from "../../Api/axios";
+import AuthorCreateProfileModal from "./AuthorCreateProfileModal";
+
+const STORAGE_URL = "http://localhost:8000/storage";
 
 export default function AuthorDashboard() {
-    const [loading, setLoading] = useState(true);
-    const [saving, setSaving] = useState(false);
-
     const [profile, setProfile] = useState(null);
-    const [stats, setStats] = useState({});
-    const [articles, setArticles] = useState([]);
+    const [loading, setLoading] = useState(true);
 
-    const [showArticleForm, setShowArticleForm] = useState(false);
-    const [editingId, setEditingId] = useState(null);
+    const [showProfileModal, setShowProfileModal] = useState(false);
+    const [showLinkModal, setShowLinkModal] = useState(false);
 
-    const [articleForm, setArticleForm] = useState(emptyArticle);
-    const [articleCover, setArticleCover] = useState(null);
+    const [generatingLink, setGeneratingLink] = useState(false);
+    const [copied, setCopied] = useState(false);
 
-    const [profileForm, setProfileForm] = useState({
-        username: "",
-        display_name: "",
-        bio: "",
-        website: "",
-        specialization: "",
-    });
+    // Always read the permanent public URL from the author's upgrade.
+    const publicUrl = profile?.upgrade?.subscription_url || "";
 
-    const [profileCover, setProfileCover] = useState(null);
+    // --------------------------------------------------
+    // LOAD AUTHOR PROFILE
+    // --------------------------------------------------
+    const loadProfile = async () => {
+        setLoading(true);
 
-    const loadDashboard = async () => {
         try {
-            const response = await api.get("/author/dashboard");
+            const { data } = await api.get("/api/author/profile");
 
-            setProfile(response.data.profile);
-            setStats(response.data.stats);
-            setArticles(response.data.articles?.data || []);
-
-            setProfileForm({
-                username: response.data.profile.username || "",
-                display_name: response.data.profile.display_name || "",
-                bio: response.data.profile.bio || "",
-                website: response.data.profile.website || "",
-                specialization:
-                    response.data.profile.specialization || "",
-            });
+            setProfile(data.profile || null);
         } catch (error) {
-            if (error.response?.status === 409) {
-                toast.error(
-                    "Complete your author profile before opening the dashboard."
-                );
+            if (error.response?.status === 404) {
+                setProfile(null);
             } else {
                 toast.error(
                     error.response?.data?.message ||
-                    "Unable to load author dashboard."
+                    "Unable to load author profile."
                 );
             }
         } finally {
@@ -76,501 +59,470 @@ export default function AuthorDashboard() {
     };
 
     useEffect(() => {
-        loadDashboard();
+        loadProfile();
     }, []);
 
-    const updateProfile = async (e) => {
-        e.preventDefault();
+    // --------------------------------------------------
+    // PROFILE SAVED
+    // --------------------------------------------------
+    const handleProfileSaved = async () => {
+        await loadProfile();
+        setShowProfileModal(false);
+    };
 
-        const data = new FormData();
-
-        Object.entries(profileForm).forEach(([key, value]) => {
-            data.append(key, value || "");
-        });
-
-        if (profileCover) {
-            data.append("cover_image", profileCover);
+    // --------------------------------------------------
+    // GENERATE PUBLIC AUTHOR LINK
+    // --------------------------------------------------
+    const handleGeneratePublicLink = async () => {
+        if (!profile?.username) {
+            toast.error("Create and save your author profile first.");
+            return;
         }
 
-        // Laravel accepts POST with _method=PUT for multipart forms.
-        data.append("_method", "PUT");
+        if (publicUrl) {
+            setShowLinkModal(false);
+            return;
+        }
+
+        setGeneratingLink(true);
 
         try {
-            setSaving(true);
-
-            const response = await api.post(
-                "/author/profile",
-                data
+            const { data } = await api.post(
+                "/api/author/generate-public-link"
             );
 
-            setProfile(response.data.profile);
-            setProfileCover(null);
+            const generatedUrl = data.public_url;
 
-            toast.success(response.data.message);
-        } catch (error) {
-            const errors = error.response?.data?.errors;
-
-            if (errors) {
-                Object.values(errors).flat().forEach(toast.error);
-            } else {
-                toast.error(
-                    error.response?.data?.message ||
-                    "Unable to update profile."
-                );
+            if (!generatedUrl) {
+                throw new Error("The server did not return the public URL.");
             }
-        } finally {
-            setSaving(false);
-        }
-    };
 
-    const openNewArticle = () => {
-        setEditingId(null);
-        setArticleForm(emptyArticle);
-        setArticleCover(null);
-        setShowArticleForm(true);
-    };
+            // Update the existing profile immediately.
+            setProfile((previous) => ({
+                ...previous,
+                upgrade: {
+                    ...previous?.upgrade,
+                    subscription_url: generatedUrl,
+                },
+            }));
 
-    const openEditArticle = (article) => {
-        setEditingId(article.id);
-
-        setArticleForm({
-            title: article.title || "",
-            excerpt: article.excerpt || "",
-            content: article.content || "",
-            category: article.category || "",
-            status: article.status || "draft",
-        });
-
-        setArticleCover(null);
-        setShowArticleForm(true);
-    };
-
-    const saveArticle = async (e) => {
-        e.preventDefault();
-
-        const data = new FormData();
-
-        Object.entries(articleForm).forEach(([key, value]) => {
-            data.append(key, value || "");
-        });
-
-        if (articleCover) {
-            data.append("cover_image", articleCover);
-        }
-
-        if (editingId) {
-            data.append("_method", "PUT");
-        }
-
-        try {
-            setSaving(true);
-
-            const url = editingId
-                ? `/author/articles/${editingId}`
-                : "/author/articles";
-
-            const response = await api.post(url, data);
-
-            toast.success(response.data.message);
-
-            setShowArticleForm(false);
-            setEditingId(null);
-            setArticleForm(emptyArticle);
-            setArticleCover(null);
-
-            await loadDashboard();
+            setShowLinkModal(false);
+            toast.success("Public author profile link generated.");
         } catch (error) {
-            const errors = error.response?.data?.errors;
-
-            if (errors) {
-                Object.values(errors).flat().forEach(toast.error);
-            } else {
-                toast.error(
-                    error.response?.data?.message ||
-                    "Unable to save article."
-                );
-            }
+            toast.error(
+                error.response?.data?.message ||
+                error.message ||
+                "Unable to generate public author link."
+            );
         } finally {
-            setSaving(false);
+            setGeneratingLink(false);
         }
     };
 
-    const deleteArticle = async (id) => {
-        if (!window.confirm("Delete this article permanently?")) {
+    // --------------------------------------------------
+    // COPY PUBLIC AUTHOR LINK
+    // --------------------------------------------------
+    const handleCopyPublicLink = async () => {
+        if (!publicUrl) {
+            toast.error("No public profile link is available.");
             return;
         }
 
         try {
-            await api.delete(`/author/articles/${id}`);
+            await navigator.clipboard.writeText(publicUrl);
 
-            toast.success("Article deleted successfully.");
+            setCopied(true);
+            toast.success("Author profile link copied.");
 
-            await loadDashboard();
-        } catch (error) {
-            toast.error(
-                error.response?.data?.message ||
-                "Unable to delete article."
-            );
+            setTimeout(() => {
+                setCopied(false);
+            }, 2000);
+        } catch {
+            toast.error("Unable to copy the link.");
         }
     };
 
+    // --------------------------------------------------
+    // IMAGE URL
+    // --------------------------------------------------
+    const getCoverImage = () => {
+        if (!profile?.cover_image) return null;
+
+        if (
+            profile.cover_image.startsWith("http://") ||
+            profile.cover_image.startsWith("https://")
+        ) {
+            return profile.cover_image;
+        }
+
+        return `${STORAGE_URL}/${profile.cover_image}`;
+    };
+
+    // --------------------------------------------------
+    // LOADING
+    // --------------------------------------------------
     if (loading) {
         return (
-            <div className="min-h-screen flex items-center justify-center">
-                <Loader2 className="animate-spin mr-2" />
-                Loading author dashboard...
+            <div className="min-h-screen flex items-center justify-center bg-[var(--bg-color)]">
+                <div className="flex flex-col items-center gap-3">
+                    <Loader2 className="animate-spin" size={32} />
+                    <p className="text-sm text-[var(--text-color)]">
+                        Loading author dashboard
+                    </p>
+                </div>
             </div>
         );
     }
 
+    // --------------------------------------------------
+    // NO AUTHOR PROFILE
+    // --------------------------------------------------
     if (!profile) {
         return (
-            <div className="p-8 text-center">
-                <h2 className="font-bold text-xl">
-                    Author profile not available
-                </h2>
-                <p className="text-gray-500 mt-2">
-                    Complete your author setup first.
-                </p>
+            <div className="min-h-screen lg:ml-64 bg-[var(--bg-color)] text-[var(--text-color)] p-4">
+                <div className="max-w-3xl mx-auto mt-10">
+                    <div className="rounded-2xl border border-gray-200 dark:border-gray-700 p-8 text-center shadow-sm">
+                        <div className="w-16 h-16 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center mx-auto mb-4">
+                            <BookOpen size={30} />
+                        </div>
+
+                        <h2 className="text-xl font-bold mb-2">
+                            Create Your Author Profile
+                        </h2>
+
+                        <p className="text-sm  mb-6">
+                            Set up your author profile before generating
+                            your public author profile link.
+                        </p>
+
+                        <button
+                            type="button"
+                            onClick={() => setShowProfileModal(true)}
+                            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-black text-white hover:bg-gray-800 transition"
+                        >
+                            <Plus size={18} />
+                            Create Author Profile
+                        </button>
+                    </div>
+                </div>
+
+                {showProfileModal && (
+                    <AuthorCreateProfileModal
+                        profile={null}
+                        onClose={() => setShowProfileModal(false)}
+                        onSaved={handleProfileSaved}
+                    />
+                )}
             </div>
         );
     }
 
+    // --------------------------------------------------
+    // DASHBOARD
+    // --------------------------------------------------
     return (
-        <div className="min-h-screen bg-gray-50 p-4 md:p-8">
-            <div className="max-w-6xl mx-auto">
+        <div className="min-h-screen lg:ml-64 bg-[var(--bg-color)] text-[var(--text-color)] p-3 sm:p-5">
+            <div className="max-w-6xl mx-auto space-y-5">
 
-                <div className="flex flex-wrap justify-between items-center gap-4 mb-7">
+                {/* HEADER */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h1 className="text-2xl font-bold">
                             Author Dashboard
                         </h1>
-                        <p className="text-gray-500 text-sm">
-                            Manage your author profile and articles.
+
+                        <p className="text-sm  mt-1">
+                            Manage your author profile and content.
                         </p>
                     </div>
 
                     <button
-                        onClick={openNewArticle}
-                        className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg"
+                        type="button"
+                        onClick={loadProfile}
+                        className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800"
                     >
-                        <Plus size={18} />
-                        Create Article
+                        <RefreshCw size={16} />
+                        Refresh
                     </button>
                 </div>
 
-                {/* Statistics */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-                    {[
-                        {
-                            label: "Total Articles",
-                            value: stats.articles || 0,
-                            icon: FileText,
-                        },
-                        {
-                            label: "Published",
-                            value: stats.published || 0,
-                            icon: Save,
-                        },
-                        {
-                            label: "Drafts",
-                            value: stats.drafts || 0,
-                            icon: Edit,
-                        },
-                        {
-                            label: "Total Views",
-                            value: stats.views || 0,
-                            icon: Eye,
-                        },
-                    ].map((item) => (
-                        <div
-                            key={item.label}
-                            className="bg-white rounded-xl shadow-sm p-5"
-                        >
-                            <item.icon className="text-green-600 mb-3" />
-                            <p className="text-gray-500 text-sm">
-                                {item.label}
-                            </p>
-                            <h2 className="text-2xl font-bold">
-                                {item.value}
-                            </h2>
-                        </div>
-                    ))}
-                </div>
+                {/* AUTHOR PROFILE CARD */}
+                <div className="rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-700 shadow-sm">
 
-                {/* Profile editor */}
-                <div className="bg-white rounded-xl shadow-sm p-5 mb-8">
-                    <h2 className="text-lg font-bold mb-5">
-                        Edit Author Profile
-                    </h2>
+                    {/* COVER */}
+                    <div className="h-36 sm:h-48 bg-gray-200 dark:bg-gray-800 relative">
+                        {getCoverImage() && (
+                            <img
+                                src={getCoverImage()}
+                                alt="Author cover"
+                                className="w-full h-full object-cover"
+                            />
+                        )}
 
-                    <form
-                        onSubmit={updateProfile}
-                        className="grid md:grid-cols-2 gap-4"
-                    >
-                        {[
-                            ["username", "Username"],
-                            ["display_name", "Display Name"],
-                            ["specialization", "Specialization"],
-                            ["website", "Website"],
-                        ].map(([name, label]) => (
-                            <div key={name}>
-                                <label className="block text-sm font-semibold mb-2">
-                                    {label}
-                                </label>
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
+                    </div>
 
-                                <input
-                                    name={name}
-                                    value={profileForm[name]}
-                                    onChange={(e) =>
-                                        setProfileForm({
-                                            ...profileForm,
-                                            [name]: e.target.value,
-                                        })
-                                    }
-                                    className="w-full border rounded-lg p-3"
-                                    required={
-                                        name === "username" ||
-                                        name === "display_name"
-                                    }
-                                />
+                    <div className="p-4 sm:p-6">
+
+                        {/* AUTHOR DETAILS */}
+                        <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+
+                            <div className="w-20 h-20 rounded-2xl bg-gray-100 dark:bg-gray-800 border-4 border-[var(--bg-color)] flex items-center justify-center -mt-12 relative shrink-0">
+                                <UserRound size={35} />
                             </div>
-                        ))}
 
-                        <div className="md:col-span-2">
-                            <label className="block text-sm font-semibold mb-2">
-                                Biography
-                            </label>
+                            <div className="flex-1 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h2 className="text-xl font-bold">
+                                        {profile.display_name || "Author"}
+                                    </h2>
 
-                            <textarea
-                                rows={4}
-                                value={profileForm.bio}
-                                onChange={(e) =>
-                                    setProfileForm({
-                                        ...profileForm,
-                                        bio: e.target.value,
-                                    })
-                                }
-                                className="w-full border rounded-lg p-3"
-                            />
+                                    <span className="text-xs px-2 py-1 rounded-full bg-green-100 text-green-700 font-semibold">
+                                        Author
+                                    </span>
+                                </div>
+
+                                <p className="text-sm  mt-1">
+                                    @{profile.username}
+                                </p>
+
+                                {profile.specialization && (
+                                    <p className="text-sm mt-2 font-medium">
+                                        {profile.specialization}
+                                    </p>
+                                )}
+
+                                {profile.bio && (
+                                    <p className="text-sm  mt-3 whitespace-pre-line">
+                                        {profile.bio}
+                                    </p>
+                                )}
+
+                                {profile.website && (
+                                    <a
+                                        href={profile.website}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 text-sm text-blue-600 hover:underline mt-2"
+                                    >
+                                        <ExternalLink size={14} />
+                                        Visit Website
+                                    </a>
+                                )}
+                            </div>
                         </div>
 
-                        <div className="md:col-span-2">
-                            <label className="block text-sm font-semibold mb-2">
-                                Change Cover Image
-                            </label>
+                        {/* ACTION BUTTONS */}
+                        <div className="flex flex-wrap items-center gap-2 mt-6">
 
-                            <input
-                                type="file"
-                                accept="image/*"
-                                onChange={(e) =>
-                                    setProfileCover(e.target.files?.[0] || null)
-                                }
-                            />
-                        </div>
-
-                        <div className="md:col-span-2">
+                            {/* MANAGE AUTHOR */}
                             <button
-                                disabled={saving}
-                                className="bg-green-600 text-white px-5 py-2 rounded-lg disabled:opacity-50"
+                                type="button"
+                                onClick={() => setShowProfileModal(true)}
+                                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-black text-white hover:bg-gray-800 transition"
                             >
-                                {saving ? "Saving..." : "Update Profile"}
+                                <Edit3 size={16} />
+                                Manage Author
                             </button>
+
+                            {/* GENERATE LINK: ONLY BEFORE LINK EXISTS */}
+                            {!publicUrl && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowLinkModal(true)}
+                                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+                                >
+                                    <ExternalLink size={16} />
+                                    Generate Profile Link
+                                </button>
+                            )}
+
+                           
+                            {/* VIEW PUBLIC PAGE */}
+                            <Link
+                                to={`/authors/${profile.username}`}
+                                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+                            >
+                                <ExternalLink size={16} />
+                                View Public Page
+                            </Link>
                         </div>
-                    </form>
+
+                        {/* PUBLIC LINK DISPLAY */}
+                        {publicUrl && (
+                            <div className="mt-5 p-3 rounded-xl border border-gray-200 dark:border-gray-700">
+                                <p className="text-sm font-semibold mb-2">
+                                    Public Author Profile Link
+                                </p>
+
+                                <div className="flex flex-col sm:flex-row gap-2">
+                                    <a
+                                        href={publicUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="min-w-0 flex-1 text-sm text-blue-600 hover:underline p-2 break-all rounded-lg bg-gray-50 dark:bg-gray-800"
+                                    >
+                                        {publicUrl}
+                                    </a>
+
+                                    <button
+                                        type="button"
+                                        onClick={handleCopyPublicLink}
+                                        className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-gray-900 text-white hover:bg-black shrink-0"
+                                    >
+                                        {copied ? (
+                                            <Check size={15} />
+                                        ) : (
+                                            <Copy size={15} />
+                                        )}
+
+                                        {copied ? "Copied" : "Copy"}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
                 </div>
 
-                {/* Article list */}
-                <div className="bg-white rounded-xl shadow-sm p-5">
-                    <h2 className="text-lg font-bold mb-5">
-                        My Articles
-                    </h2>
+                {/* AUTHOR MANAGEMENT INFORMATION */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 
-                    {articles.length === 0 ? (
-                        <p className="text-gray-500 py-8 text-center">
-                            You haven't created any articles yet.
-                        </p>
-                    ) : (
-                        <div className="space-y-4">
-                            {articles.map((article) => (
-                                <div
-                                    key={article.id}
-                                    className="border rounded-xl p-4 flex flex-wrap justify-between gap-4"
-                                >
-                                    <div className="min-w-0 flex-1">
-                                        <h3 className="font-bold">
-                                            {article.title}
-                                        </h3>
+                    <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-5">
+                        <div className="flex items-center gap-3 mb-2">
+                            <div className="p-2 rounded-lg bg-gray-100 dark:bg-gray-800">
+                                <BookOpen size={20} />
+                            </div>
 
-                                        <p className="text-gray-500 text-sm mt-1">
-                                            {article.excerpt}
-                                        </p>
-
-                                        <div className="flex flex-wrap gap-3 text-xs mt-3">
-                                            <span className="capitalize">
-                                                {article.status}
-                                            </span>
-
-                                            <span>
-                                                {article.views} views
-                                            </span>
-
-                                            {article.category && (
-                                                <span>
-                                                    {article.category}
-                                                </span>
-                                            )}
-                                        </div>
-
-                                        {article.status === "published" && (
-                                            <a
-                                                href={`/authors/${profile.username}/articles/${article.slug}`}
-                                                className="text-green-600 text-sm mt-2 inline-block"
-                                            >
-                                                View article
-                                            </a>
-                                        )}
-                                    </div>
-
-                                    <div className="flex items-center gap-2">
-                                        <button
-                                            onClick={() =>
-                                                openEditArticle(article)
-                                            }
-                                            className="p-2 rounded-lg bg-blue-50 text-blue-600"
-                                            title="Edit article"
-                                        >
-                                            <Edit size={18} />
-                                        </button>
-
-                                        <button
-                                            onClick={() =>
-                                                deleteArticle(article.id)
-                                            }
-                                            className="p-2 rounded-lg bg-red-50 text-red-600"
-                                            title="Delete article"
-                                        >
-                                            <Trash2 size={18} />
-                                        </button>
-                                    </div>
-                                </div>
-                            ))}
+                            <h3 className="font-semibold">
+                                Stories and Write-ups
+                            </h3>
                         </div>
-                    )}
+
+                        <p className="text-sm ">
+                            Create and manage your author stories and
+                            write-ups.
+                        </p>
+
+                        <button
+                            type="button"
+                            onClick={() => setShowProfileModal(true)}
+                            className="mt-4 text-sm font-semibold inline-flex items-center gap-2 hover:underline"
+                        >
+                            Manage Stories
+                            <ExternalLink size={14} />
+                        </button>
+                    </div>
+
+                    <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-5">
+                        <div className="flex items-center gap-3 mb-2">
+                            <div className="p-2 rounded-lg bg-gray-100 dark:bg-gray-800">
+                                <ShoppingBag size={20} />
+                            </div>
+
+                            <h3 className="font-semibold">
+                                Purchase Content
+                            </h3>
+                        </div>
+
+                        <p className="text-sm ">
+                            Add and manage content that readers can
+                            purchase from your author profile.
+                        </p>
+
+                        <button
+                            type="button"
+                            onClick={() => setShowProfileModal(true)}
+                            className="mt-4 text-sm font-semibold inline-flex items-center gap-2 hover:underline"
+                        >
+                            Manage Purchase Content
+                            <ExternalLink size={14} />
+                        </button>
+                    </div>
                 </div>
             </div>
 
-            {/* Article form */}
-            {showArticleForm && (
-                <div className="fixed inset-0 z-[1000] bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
-                    <div className="bg-white rounded-2xl w-full max-w-2xl p-6 my-auto">
-                        <div className="flex justify-between items-center mb-5">
-                            <h2 className="text-xl font-bold">
-                                {editingId ? "Edit Article" : "Create Article"}
-                            </h2>
+            {/* AUTHOR PROFILE / CONTENT MODAL */}
+            {showProfileModal && (
+                <AuthorCreateProfileModal
+                    profile={profile}
+                    onClose={() => setShowProfileModal(false)}
+                    onSaved={handleProfileSaved}
+                />
+            )}
+
+            {/* GENERATE PUBLIC LINK MODAL */}
+            {showLinkModal && (
+                <div className="fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-4">
+                    <div className="w-full max-w-md rounded-2xl bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-2xl border border-gray-200 dark:border-gray-700">
+
+                        <div className="flex items-center justify-between p-5 border-b border-gray-200 dark:border-gray-700">
+                            <div className="flex items-center gap-2">
+                                <div className="p-2 rounded-lg bg-gray-100 dark:bg-gray-800">
+                                    <Sparkles size={19} />
+                                </div>
+
+                                <h3 className="font-bold">
+                                    Generate Profile Link
+                                </h3>
+                            </div>
 
                             <button
-                                onClick={() => setShowArticleForm(false)}
-                                className="text-gray-500 text-2xl"
+                                type="button"
+                                onClick={() => setShowLinkModal(false)}
+                                disabled={generatingLink}
+                                className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-50"
                             >
-                                &times;
+                                <X size={19} />
                             </button>
                         </div>
 
-                        <form onSubmit={saveArticle} className="space-y-4">
-                            <input
-                                value={articleForm.title}
-                                onChange={(e) =>
-                                    setArticleForm({
-                                        ...articleForm,
-                                        title: e.target.value,
-                                    })
-                                }
-                                placeholder="Article title"
-                                className="w-full border rounded-lg p-3"
-                                required
-                            />
+                        <div className="p-5">
+                            <p className="text-sm text-gray-600 dark:text-gray-300 leading-6">
+                                Generate a permanent public link for your
+                                author profile. You can share this link with
+                                readers so they can visit your public author
+                                page.
+                            </p>
 
-                            <input
-                                value={articleForm.category}
-                                onChange={(e) =>
-                                    setArticleForm({
-                                        ...articleForm,
-                                        category: e.target.value,
-                                    })
-                                }
-                                placeholder="Category"
-                                className="w-full border rounded-lg p-3"
-                            />
+                            <div className="mt-4 p-3 rounded-lg bg-gray-100 dark:bg-gray-800">
+                                <p className="text-xs  mb-1">
+                                    Your public profile address
+                                </p>
 
-                            <textarea
-                                value={articleForm.excerpt}
-                                onChange={(e) =>
-                                    setArticleForm({
-                                        ...articleForm,
-                                        excerpt: e.target.value,
-                                    })
-                                }
-                                placeholder="Short article description"
-                                rows={2}
-                                className="w-full border rounded-lg p-3"
-                            />
-
-                            <textarea
-                                value={articleForm.content}
-                                onChange={(e) =>
-                                    setArticleForm({
-                                        ...articleForm,
-                                        content: e.target.value,
-                                    })
-                                }
-                                placeholder="Write your article..."
-                                rows={12}
-                                className="w-full border rounded-lg p-3"
-                                required
-                            />
-
-                            <div>
-                                <label className="block text-sm font-semibold mb-2">
-                                    Article Cover
-                                </label>
-
-                                <input
-                                    type="file"
-                                    accept="image/*"
-                                    onChange={(e) =>
-                                        setArticleCover(
-                                            e.target.files?.[0] || null
-                                        )
-                                    }
-                                />
+                                <p className="text-sm font-medium break-all">
+                                    /authors/{profile.username}
+                                </p>
                             </div>
 
-                            <select
-                                value={articleForm.status}
-                                onChange={(e) =>
-                                    setArticleForm({
-                                        ...articleForm,
-                                        status: e.target.value,
-                                    })
-                                }
-                                className="w-full border rounded-lg p-3"
-                            >
-                                <option value="draft">Save as Draft</option>
-                                <option value="published">Publish</option>
-                            </select>
+                            <div className="flex items-center justify-end gap-2 mt-6">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowLinkModal(false)}
+                                    disabled={generatingLink}
+                                    className="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-50"
+                                >
+                                    Cancel
+                                </button>
 
-                            <button
-                                disabled={saving}
-                                className="w-full bg-green-600 text-white rounded-lg p-3 disabled:opacity-50"
-                            >
-                                {saving
-                                    ? "Saving..."
-                                    : articleForm.status === "published"
-                                        ? "Publish Article"
-                                        : "Save Draft"}
-                            </button>
-                        </form>
+                                <button
+                                    type="button"
+                                    onClick={handleGeneratePublicLink}
+                                    disabled={generatingLink}
+                                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-black text-white hover:bg-gray-800 disabled:opacity-60"
+                                >
+                                    {generatingLink && (
+                                        <Loader2
+                                            size={16}
+                                            className="animate-spin"
+                                        />
+                                    )}
+
+                                    {generatingLink
+                                        ? "Generating..."
+                                        : "Generate Link"}
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
             )}

@@ -7,13 +7,13 @@ import React, {
 } from "react";
 
 import api from "../../Api/axios";
-
 import SidebarRight from "../homepageComponent/SidebarRight";
 import SidebarLeft from "../homepageComponent/SideBarLeft";
 import Reels from "../reel/Reels";
 import ProductFeedBlock from "./ProductFeedBlock";
 import PostCard from "./PostCard";
 import ReelFeedCard from "./ReelFeedCard";
+import { useAuth } from "../../layout/AuthProvider";
 
 export default function PostFeed({
     posts,
@@ -101,23 +101,55 @@ export default function PostFeed({
     feedSessionRef, nextCursorRef, hasMoreRef, loadingMoreRef, retryWhenOnlineRef,
     requestVersionRef, fetchFeed
 }) {
-    // --------------------------------------------------
-    // FEED STATE
-    // --------------------------------------------------
+    
+    
+    const [followedUserIds, setFollowedUserIds] = useState([]);
+    const [followIdsLoaded, setFollowIdsLoaded] = useState(false);
 
-   
-    // --------------------------------------------------
-    // PAGINATION REFS loadFeedReels
-    // --------------------------------------------------
-
+    const {authUser} = useAuth()
+    
     
     const preloadPostRef = useRef(null);
 
-    // Incremented when refreshing to invalidate old requests.
-
-    // --------------------------------------------------
-    // NORMAL POSTS ONLY
-    // --------------------------------------------------
+    
+    
+    
+    useEffect(() => {
+        let cancelled = false;
+    
+        const fetchFollowingIds = async () => {
+            try {
+                const response = await api.get("/api/following/ids", {
+                    withCredentials: true,
+                });
+    
+                if (!cancelled) {
+                    setFollowedUserIds(
+                        (response.data.following_ids || []).map(Number)
+                    );
+                }
+            } catch (error) {
+                console.error("Unable to load following users:", error);
+            } finally {
+                if (!cancelled) {
+                    setFollowIdsLoaded(true);
+                }
+            }
+        };
+    
+        if (authUser?.id) {
+            fetchFollowingIds();
+        } else {
+            setFollowedUserIds([]);
+            setFollowIdsLoaded(true);
+        }
+    
+        return () => {
+            cancelled = true;
+        };
+    }, [authUser?.id]);
+    
+    
 
     const normalPosts = (
         Array.isArray(posts) ? posts : []
@@ -571,6 +603,9 @@ const loadFeedReels = useCallback(async () => {
                             className="flex w-full justify-center"
                         >
                             <PostCard
+                                followedUserIds={followedUserIds}
+                                setFollowedUserIds={setFollowedUserIds}
+                                followIdsLoaded={followIdsLoaded}
                                 post={post}
                                 setPosts={setPosts}
                                 video={video}
@@ -597,6 +632,7 @@ const loadFeedReels = useCallback(async () => {
                                 setMessageOpen={setMessageOpen}
                                 chats={chats}
                                 setChats={setChats}
+                                // 
                             />
                         </div>
 

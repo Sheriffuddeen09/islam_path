@@ -14,7 +14,7 @@ import TeacherOnboarding from "../Form/TeacherOnboarding";
 import Notification from "../notification/Notification";
 import ProfileUpgradeModal from "../components/ProfileUpgradeModal";
 import { useAuth } from "../layout/AuthProvider";
-import { BadgeCheck, Copy } from "lucide-react";
+import { BadgeCheck, Copy, Check } from "lucide-react";
 import UpgradeBadge from "../components/UpgradeBadge";
 import { toast } from "react-toastify";
 
@@ -38,9 +38,9 @@ export default function ProfilePage({teachers, chats, setTeachers, handleEdit, t
   const [editContent, setEditContent] = useState("");
   const [teacherFillForm, setTeacherFillForm] = useState(false)
   const [notification, setNotification] = useState({ message: "", type: "" });
-
+  const [copied, setCopied] = useState(false);
   
-    const { authUser, setAuthUser } = useAuth();
+  const { authUser, setAuthUser } = useAuth();
 
 
   useEffect(() => {
@@ -429,20 +429,15 @@ const content = (
             {/* UPGRADE PROFILE BUTTON */}
             <div className=" flex flex-wrap justify-center md:justify-start gap-3">
 
+            {profile.upgrade?.status !== "approved" && (
               <button
-                onClick={() => setShowUpgradeModal(true)}
-                className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-xl font-semibold text-xs sm:text-sm transition-all shadow-lg ${
-                  profile.upgrade?.status === "approved"
-                    ? "bg-green-600 hover:bg-green-700 text-white"
-                    : "bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white"
-                }`}
+                  onClick={() => setShowUpgradeModal(true)}
+                  className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl font-semibold text-xs sm:text-sm transition-all shadow-lg bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white"
               >
-                <BadgeCheck size={19} />
-
-                {profile.upgrade?.status === "approved"
-                  ? "Edit Upgrade Profile"
-                  : "Upgrade Profile"}
+                  <BadgeCheck size={19} />
+                  Upgrade Profile
               </button>
+          )}
 
             </div>
             </div>
@@ -477,39 +472,63 @@ const content = (
               <div className="mt-5">
 
                 {/* AUTHOR */}
-                              {profile?.upgrade?.subscription_url && (
-                <div className="mt-4 p-4 rounded-xl bg-green-50 border border-green-200">
-                    <p className="text-sm font-bold text-green-700 mb-2">
-                        Author Profile Link
-                    </p>
+                                       {profile.upgrade?.status === "approved" && (
+            <div className="mt-2">
+                {profile?.upgrade?.subscription_url && (
+                    <div className="p-3">
+                        <p className="text-sm font-bold text-green-700 mb-2">
+                            Author Profile Link
+                        </p>
 
-                    <div className="flex gap-2">
-                        <input
-                            value={profile.upgrade.subscription_url}
-                            readOnly
-                            className="min-w-0 flex-1 border rounded-lg p-2 text-sm bg-white"
-                        />
+                        <div className="flex gap-2 items-center">
+                            <a
+                                href={profile.upgrade.subscription_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="
+                                    min-w-0 flex-1
+                                    text-xs text-blue-600
+                                    hover:text-blue-700 p-2
+                                    break-all border border-blue-50 rounded-lg
+                                "
+                            >
+                                {profile.upgrade.subscription_url}
+                            </a>
 
-                        <button
-                            type="button"
-                            onClick={async () => {
-                                try {
-                                    await navigator.clipboard.writeText(
-                                        profile.upgrade.subscription_url
-                                    );
-                                    toast.success("Link copied successfully.");
-                                } catch {
-                                    toast.error("Unable to copy link.");
-                                }
-                            }}
-                            className="bg-green-600 text-white px-4 rounded-lg"
-                        >
-                            <Copy />
-                        </button>
+                                           <button
+                                               type="button"
+                                               onClick={async () => {
+                                                   try {
+                                                       await navigator.clipboard.writeText(
+                                                           profile.upgrade.subscription_url
+                                                       );
+                           
+                                                       setCopied(true);
+                                                       toast.success("Link copied successfully.");
+                           
+                                                       setTimeout(() => {
+                                                           setCopied(false);
+                                                       }, 5000);
+                           
+                                                   } catch {
+                                                       toast.error("Unable to copy link.");
+                                                   }
+                                               }}
+                                               className={`${
+                                                   copied
+                                                       ? "bg-green-600 hover:bg-green-700"
+                                                       : "bg-gray-900 hover:bg-black"
+                                               } text-white p-2 rounded-lg shrink-0 transition-colors`}
+                                               title={copied ? "Copied" : "Copy author profile link"}
+                                           >
+                                               {copied ? <Check size={14} /> : <Copy size={14} />}
+                                           </button>
+                           
+                        </div>
                     </div>
-                </div>
-            )}
-
+                )}
+            </div>
+        )}
                 {/* MARKETER */}
                 {profile.upgrade.profile_type === "marketer" && (
                   <div className="max-w-2xl">
@@ -573,11 +592,8 @@ const content = (
 
     </div>
 
-   
-
   </div>
 );
-
 
   return(
     <div>
@@ -606,18 +622,27 @@ const content = (
                 )}
             </div>
 
-          {showUpgradeModal && (
-              <ProfileUpgradeModal
-                onClose={() => setShowUpgradeModal(false)}
-                currentUser={authUser}
-                onUpgradeSaved={(updatedUser) => {
+            {showUpgradeModal && (
+          <ProfileUpgradeModal
+              onClose={() => setShowUpgradeModal(false)}
+              currentUser={authUser}
+              onUpgradeSaved={(updatedUser) => {
+                  // Update logged-in user
                   setAuthUser((prev) => ({
-                    ...prev,
-                    ...updatedUser,
+                      ...prev,
+                      ...updatedUser,
+                      upgrade: updatedUser.upgrade,
                   }));
-                }}
-              />
-            )}
+
+                  // Update displayed profile immediately
+                  setProfile((prev) => ({
+                      ...prev,
+                      ...updatedUser,
+                      upgrade: updatedUser.upgrade,
+                  }));
+              }}
+          />
+      )}
     </div>
   )
 }

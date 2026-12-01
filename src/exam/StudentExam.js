@@ -6,7 +6,7 @@ import toast, { Toaster } from "react-hot-toast";
 
 
 export default function StudentExam() {
-  /* ------------------ STATE ------------------ */
+  /* ------------------ STATE save-progress ------------------ */
    const { token } = useParams();
   const navigate = useNavigate();
   const [exam, setExam] = useState({ questions: [ ] });
@@ -175,23 +175,25 @@ const submit = async (source = "manual") => {
  const [navLoading, setNavLoading] = useState(null);
 
 const saveProgress = async () => {
-  if (!exam || saving) return;
+  if (!exam?.id || saving) return;
 
   setSaving(true);
+
   try {
     await api.post("/api/exams/save-progress", {
       exam_id: exam.id,
       answers,
       current_index: currentIndex,
-      remaining_seconds: timeLeft,
     });
   } catch (err) {
-    console.error("Failed to save progress:", err.response?.data || err);
+    console.error(
+      "Failed to save progress:",
+      err.response?.data || err
+    );
   } finally {
     setSaving(false);
   }
 };
-
 
 useEffect(() => {
   if (!exam) return;

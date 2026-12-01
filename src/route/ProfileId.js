@@ -1,6 +1,6 @@
 import api from "../Api/axios";
-import { Mail, Phone,  } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Mail, Phone, Copy  } from "lucide-react";
+import { useRef, useEffect, useState } from "react";
 import AdminAdded from "../pages/friend/AdminAdded";
 import AdminProfileFriend from "../teacherdashboard/AdminProfileFriend";
 import GetMentorProfileId from "../teacherdashboard/GetMentorProfileId";
@@ -18,7 +18,7 @@ import BioDataProfile from "./BiodataProfile";
 import SidebarLeft from "../pages/friend/SidebarLeft";
 import SidebarRight from "../pages/homepageComponent/SidebarRight";
 import ReelViewerModal from "../pages/reel/ReelViewerModal"; 
-import { BadgeCheck, UserMinus } from "lucide-react";
+import { BadgeCheck, UserMinus, ChevronDown, ChevronUp } from "lucide-react";
 import UpgradeBadge from "../components/UpgradeBadge";
 import AskQuestionModal from "../components/AskQuestionModal";
 import { MessageCircle } from "lucide-react";
@@ -46,19 +46,234 @@ export default function ProfileId({handleMessageOpen, profileId, chats,
   const [loadingMessageId, setLoadingMessageId] = useState(null);
 
   const [showAskQuestionModal, setShowAskQuestionModal] = useState(false);
-
+  const [showBusinessDescription, setShowBusinessDescription] = useState(false);
   const { user: authUser } = useAuth();
 
   const [unfollowLoading, setUnfollowLoading] = useState(false);
-  const [followedUserIds, setFollowedUserIds] = useState([]);
+  
+const [followedUserIds, setFollowedUserIds] = useState([]);
+const [followIdsLoaded, setFollowIdsLoaded] = useState(false);
+const [followLoadingId, setFollowLoadingId] = useState(null);
 
+const loggedInUser = authUser ?? user;
+
+// Supports both profile.id and profile.user.id
+const targetProfile = profile?.user ?? profile;
+
+const targetUserId = Number(targetProfile?.id);
+const loggedInUserId = Number(loggedInUser?.id);
+
+const sameUser =
+    loggedInUserId === targetUserId && loggedInUserId > 0;
+
+const sameRole =
+    String(loggedInUser?.role ?? "").toLowerCase() ===
+    String(targetProfile?.role ?? "").toLowerCase();
+
+const validRole = ["admin", "student"].includes(
+    String(loggedInUser?.role ?? "").toLowerCase()
+);
+
+useEffect(() => {
+    let cancelled = false;
+
+    const fetchFollowingIds = async () => {
+        setFollowIdsLoaded(false);
+
+        try {
+            const response = await api.get("/api/following/ids", {
+                withCredentials: true,
+            });
+
+            if (!cancelled) {
+                setFollowedUserIds(
+                    (response.data.following_ids || []).map(Number)
+                );
+            }
+        } catch (error) {
+            console.error("Unable to load following users:", error);
+        } finally {
+            if (!cancelled) {
+                setFollowIdsLoaded(true);
+            }
+        }
+    };
+
+    if (loggedInUser?.id) {
+        fetchFollowingIds();
+    } else {
+        setFollowedUserIds([]);
+        setFollowIdsLoaded(true);
+    }
+
+    return () => {
+        cancelled = true;
+    };
+}, [loggedInUser?.id]);
+
+
+const initialChatUserIdsRef = useRef(null);
+
+useEffect(() => {
+    if (!Array.isArray(chats)) return;
+
+    // Capture only once, before newly created chats are added.
+    if (initialChatUserIdsRef.current !== null) return;
+
+    const ids = new Set();
+
+    chats.forEach((chat) => {
+        [
+            chat?.teacher_id,
+            chat?.student_id,
+            chat?.user_one_id,
+            chat?.user_two_id,
+            chat?.teacher?.id,
+            chat?.student?.id,
+            chat?.user_one?.id,
+            chat?.user_two?.id,
+            chat?.other_user?.id,
+            chat?.other?.id,
+            ...(Array.isArray(chat?.users)
+                ? chat.users.map(u => u?.id)
+                : []),
+        ]
+            .filter(id => id !== null && id !== undefined)
+            .forEach(id => ids.add(Number(id)));
+    });
+
+    initialChatUserIdsRef.current = ids;
+}, [chats]);
+
+
+
+
+const isUserInChatList = (userId) => {
+    if (!userId || !Array.isArray(chats)) {
+        return false;
+    }
+
+    const targetId = Number(userId);
+
+    return chats.some((chat) => {
+        const ids = [
+            chat?.teacher_id,
+            chat?.student_id,
+            chat?.user_one_id,
+            chat?.user_two_id,
+
+            chat?.teacher?.id,
+            chat?.student?.id,
+            chat?.user_one?.id,
+            chat?.user_two?.id,
+
+            chat?.other_user?.id,
+            chat?.other?.id,
+
+            ...(Array.isArray(chat?.users)
+                ? chat.users.map((u) => u?.id)
+                : []),
+        ]
+            .filter((id) => id !== null && id !== undefined)
+            .map(Number);
+
+        return ids.includes(targetId);
+    });
+};
+
+
+const alreadyFollowing = followedUserIds.includes(targetUserId);
+
+const targetWasInChatList =
+    initialChatUserIdsRef.current?.has(targetUserId) ?? false;
+
+const showFollowButton = Boolean(
+    followIdsLoaded &&
+    loggedInUser?.id &&
+    targetUserId > 0 &&
+    !sameUser &&
+    sameRole &&
+    validRole &&
+    !targetWasInChatList &&
+    !alreadyFollowing
+);
+
+
+const handleFollow = async (userId) => {
+    const numericTargetId = Number(userId);
+
+    if (!numericTargetId || followLoadingId === numericTargetId) {
+        return;
+    }
+
+    if (numericTargetId === loggedInUserId) {
+        return;
+    }
+
+    const role = String(loggedInUser?.role ?? "").toLowerCase();
+    const targetRole = String(targetProfile?.role ?? "").toLowerCase();
+
+    if (role !== targetRole) {
+        toast.error("You can only follow users with the same role.");
+        return;
+    }
+
+    if (!["admin", "student"].includes(role)) {
+        return;
+    }
+
+    if (isUserInChatList(numericTargetId)) {
+        toast.error("This user is already in your chat list.");
+        return;
+    }
+
+    if (followedUserIds.includes(numericTargetId)) {
+        return;
+    }
+
+    // Optimistically hide the button.
+    setFollowedUserIds((prev) => [
+        ...prev,
+        numericTargetId,
+    ]);
+
+    setFollowLoadingId(numericTargetId);
+
+    try {
+        const { data } = await api.post(
+            `/api/users/${numericTargetId}/follow`,
+            {},
+            {
+                withCredentials: true,
+            }
+        );
+
+        toast.success(
+            data.message || "You are now following this user."
+        );
+
+    } catch (error) {
+        console.error("Failed to follow user:", error);
+
+        // Restore button if request fails.
+        setFollowedUserIds((prev) =>
+            prev.filter((id) => id !== numericTargetId)
+        );
+
+        toast.error(
+            error.response?.data?.message ||
+            "Unable to follow this user."
+        );
+
+    } finally {
+        setFollowLoadingId(null);
+    }
+};
+
+      
   const isFollowingProfile = followedUserIds.some(
       (id) => Number(id) === Number(profile?.id)
   );
-
-  const sameUser =
-    Number(authUser?.id) === Number(profile?.id);
-
 
   const handleUnfollow = async () => {
       if (!profile?.id || unfollowLoading) return;
@@ -148,7 +363,6 @@ const showAdminFriend = () => {
   );
 };
 
-console.log("Teacher Profile", profile)
 
   if (loadingProfile) return <Loader  />
 
@@ -481,306 +695,404 @@ const getInitial = (name) => {
   if (!name) return "?";
   return name.charAt(0).toUpperCase();
 };
+
+
+const isMarketer =
+    profile?.upgrade?.status === "approved" &&
+    profile?.upgrade?.profile_type === "marketer";
+
 const content = (
-  <div className="max-w-2xl mx-auto px-4 mt py-4">
+    <div className="max-w-2xl mx-auto px-4 mt-16 py-4">
 
-    {/* PROFILE CARD */}
-    <div className="relative overflow-hidden mt-16 rounded-3xl border border-white/10 bg-gradient-to-br from-[#111827] via-[#0f172a] to-[#1e293b] shadow-sm">
+        {/* PROFILE CARD */}
+        <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#111827] via-[#0f172a] to-[#1e293b] shadow-sm">
 
-      {/* TOP BANNER */}
-      <div className="h-36 sm:h-44 bg-gradient-to-r from-cyan-500 via-gray-600 to-purple-600" />
+            {/* TOP BANNER */}
+            <div className="relative h-36 sm:h-44 bg-gradient-to-r from-cyan-500 via-gray-600 to-purple-600" />
 
-      {/* MAIN CONTENT */}
-      <div className="relative px-5 sm:px-8 pb-8">
+            {/* MAIN CONTENT */}
+            <div className="relative px-5 sm:px-8 pb-8">
 
-        <div className="-mt-16 sm:-mt-20 flex flex-col md:flex-row md:items-end gap-6">
+                <div className="relative -mt-16 sm:-mt-20 flex flex-col md:flex-row md:items-center gap-6">
 
-          {/* AVATAR */}
-          <button
-            type="button"
-            onClick={() => {
-              if (
-                profileReelUserIndex !== -1 &&
-                hasProfileReel
-              ) {
-                openUserReels(profileReelUserIndex);
-              }
-            }}
-            className="focus:outline-none self-center md:self-auto shrink-0"
-          >
-            <p
-              className={`
-                text-white
-                font-bold
-                rounded-full
-                w-28 h-28
-                sm:w-36 sm:h-36
-                text-center
-                flex
-                flex-col
-                items-center
-                justify-center
-                shadow-2xl
-                text-5xl
-                sm:text-7xl
-                border-4
-                ${
-                  hasProfileReel
-                    ? hasUnviewedProfileReel
-                      ? "border-green-500"
-                      : "border-[#111827]"
-                    : "border-[#111827]"
-                }
-                ${getColor(profile?.first_name)}
-              `}
-            >
-              {getInitial(profile?.first_name)}
-            </p>
-          </button>
-
-          {/* USER DETAILS */}
-          <div className="flex-1 min-w-0 w-full text-center md:text-left md:pb-3">
-
-            {/* NAME + UPGRADE BADGE */}
-            <div className="flex items-center justify-center md:justify-start gap-2 min-w-0">
-
-              <h2 className="text-2xl sm:text-4xl font-bold text-white whitespace-nowrap truncate min-w-0">
-                {profile.first_name} {profile.last_name}
-              </h2>
-
-              {/* GREEN UPGRADE BADGE */}
-              <div className="shrink-0">
-                <UpgradeBadge
-                  upgrade={profile.upgrade}
-                  size={25}
-                />
-              </div>
-
-            </div>
-
-            {/* ROLE + UPDATE CATEGORIES */}
-            <div className="flex flex-row flex-wrap items-center justify-center md:justify-start gap-2 sm:gap-3 mt-3">
-
-              {/* USER ROLE */}
-              <div className="inline-flex capitalize font-bold items-center px-4 py-1 rounded-full bg-white/50 border border-white/10 text-xs sm:text-sm text-white">
-                {profile.role}
-              </div>
-
-              {/* UPDATE CATEGORIES */}
-              {(profile.upgrade?.question_categories || []).map(
-                (category) => (
-                  <span
-                    key={category}
-                    className="px-3 py-1 rounded-full bg-green-500/10 border border-green-500/20 text-green-300 text-xs capitalize whitespace-nowrap"
-                  >
-                    {category.replaceAll("_", " ")}
-                  </span>
-                )
-              )}
-
-            </div>
-
-            {/* EMAIL + PHONE */}
-            <div className="mt-5 flex flex-wrap justify-center md:justify-start gap-3">
-
-              {visibility.email && (
-                <div className="flex items-center gap-2 bg-white/5 border border-white/10 px-4 py-2 rounded-2xl text-sm text-gray-200 backdrop-blur-xl">
-
-                  <Mail className="w-4 h-4 text-cyan-400 shrink-0" />
-
-                  <span className="break-all">
-                    {profile.email}
-                  </span>
-
-                </div>
-              )}
-
-              {visibility.phone && (
-                <div className="flex items-center gap-2 bg-white/5 border border-white/10 px-4 py-2 rounded-2xl text-sm text-gray-200 backdrop-blur-xl">
-
-                  <Phone className="w-4 h-4 text-green-400 shrink-0" />
-
-                  <span>
-                    {profile.phone}
-                  </span>
-
-                </div>
-              )}
-
-            </div>
-
-            {/* UPGRADED PROFILE INFORMATION */}
-            {profile.upgrade?.status === "approved" && (
-              <div className="mt-4">
-
-                {/* AUTHOR */}
-                {profile?.upgrade?.subscription_url && (
-                <div className="mt-4 p-4 rounded-xl bg-green-50 border border-green-200">
-                    <p className="text-sm font-bold text-green-700 mb-2">
-                        Author Profile Link
-                    </p>
-
-                    <div className="flex gap-2">
-                        <input
-                            value={profile.upgrade.subscription_url}
-                            readOnly
-                            className="min-w-0 flex-1 border rounded-lg p-2 text-sm bg-white"
-                        />
-
-                        <button
-                            type="button"
-                            onClick={async () => {
-                                try {
-                                    await navigator.clipboard.writeText(
-                                        profile.upgrade.subscription_url
-                                    );
-                                    toast.success("Link copied successfully.");
-                                } catch {
-                                    toast.error("Unable to copy link.");
-                                }
-                            }}
-                            className="bg-green-600 text-white px-4 rounded-lg"
-                        >
-                            Copy
-                        </button>
-                    </div>
-                </div>
-            )}
-
-                {/* MARKETER */}
-                {profile?.upgrade?.profile_type === "marketer" && (
-                <div className="max-w-full">
-
-                    <p className="text-green-400 font-semibold flex items-center gap-2 mb-2">
-                        <BadgeCheck size={18} />
-                        Open for Business
-                    </p>
-
-                      {profile.upgrade.business_description && (
-                          <div className="bg-white/5 border border-white/10 rounded-2xl p-4 text-gray-200 text-sm leading-relaxed whitespace-pre-wrap">
-                              {profile.upgrade.business_description}
-                          </div>
-                      )}
-
-                      <button
-                          type="button"
-                          onClick={async () => {
-                              try {
-                                  setLoadingMessageId(profile.id);
-
-                                  const { data } = await api.get(
-                                      `/api/chat/user/${profile.id}`
-                                  );
-
-                                  setActiveChat(data.chat);
-                                  setMessages(data.messages);
-
-                                  togglePopup();
-
-                              } catch (err) {
-                                  toast.error(
-                                      err.response?.data?.message || "Failed to open chat"
-                                  );
-                                  console.error(err);
-                              } finally {
-                                  setLoadingMessageId(null);
-                              }
-                          }}
-                          disabled={loadingMessageId === profile.id}
-                          className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white font-semibold text-sm transition"
-                      >
-                          {loadingMessageId === profile.id ? (
-                              <span className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
-                          ) : (
-                              <>
-                                  <MessageCircle size={18} />
-                                  Message
-                              </>
-                          )}
-                      </button>
-
-                  </div>
-              )}
-
-              </div>
-            )}
-
-            {/* PROFILE ACTION BUTTONS */}
-            <div className="flex flex-row flex-wrap items-center justify-center md:justify-start gap-2 mt-4">
-
-              {/* ASK QUESTION */}
-              {profile.upgrade?.status === "approved" &&
-                profile.upgrade?.profile_type === "question_page" && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAskQuestionModal(true)}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white font-semibold text-sm transition whitespace-nowrap"
-                  >
-                    <MessageCircle size={18} />
-                    Ask a Question
-                  </button>
-                )}
-
-              {/* STUDENT FRIEND BUTTON */}
-              {showStudentFriend() && (
-                <StudentAdded
-                  togglePopup={togglePopup}
-                  setMessages={setMessages}
-                  setActiveChat={setActiveChat}
-                />
-              )}
-
-              {/* ADMIN FRIEND BUTTON */}
-              {showAdminFriend() && (
-                <AdminAdded
-                  togglePopup={togglePopup}
-                  setMessages={setMessages}
-                  setActiveChat={setActiveChat}
-                />
-              )}
-
-                {!sameUser && isFollowingProfile && (
+                    {/* AVATAR */}
                     <button
                         type="button"
-                        onClick={handleUnfollow}
-                        disabled={unfollowLoading}
-                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-semibold text-sm transition whitespace-nowrap"
+                        onClick={() => {
+                            if (
+                                profileReelUserIndex !== -1 &&
+                                hasProfileReel
+                            ) {
+                                openUserReels(profileReelUserIndex);
+                            }
+                        }}
+                        className="relative z-20 focus:outline-none self-center md:self-auto shrink-0"
                     >
-                        {unfollowLoading ? (
-                            <>
-                                <span className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
-                                Unfollowing...
-                            </>
+                        <p
+                            className={`
+                                relative
+                                text-white
+                                font-bold
+                                rounded-full
+                                w-28 h-28
+                                sm:w-36 sm:h-36
+                                text-center
+                                flex
+                                flex-col
+                                items-center
+                                justify-center
+                                shadow-2xl
+                                text-5xl
+                                sm:text-7xl
+                                border-4
+                                ${
+                                    hasProfileReel
+                                        ? hasUnviewedProfileReel
+                                            ? "border-green-500"
+                                            : "border-[#111827]"
+                                        : "border-[#111827]"
+                                }
+                                ${getColor(profile?.first_name)}
+                            `}
+                        >
+                            {getInitial(profile?.first_name)}
+                        </p>
+                    </button>
+
+                    {/* USER DETAILS */}
+                    <div className="relative z-10 flex-1 min-w-0 w-full text-center md:text-left md:pb-3">
+
+                        {/* NAME + UPGRADE BADGE */}
+                        <div className="flex items-center justify-center md:justify-start gap-2 min-w-0">
+
+                            <h2 className="text-2xl sm:text-4xl font-bold text-white whitespace-nowrap truncate min-w-0">
+                                {profile.first_name} {profile.last_name}
+                            </h2>
+
+                            {/* GREEN UPGRADE BADGE */}
+                            <div className="shrink-0">
+                                <UpgradeBadge
+                                    upgrade={profile.upgrade}
+                                    size={25}
+                                />
+                            </div>
+
+                        </div>
+
+                        {/* ROLE + UPDATE CATEGORIES */}
+                        <div className="flex flex-row flex-wrap items-center justify-center md:justify-start gap-2 sm:gap-3 mt-3">
+
+                            {/* USER ROLE */}
+                            <div className="inline-flex capitalize font-bold items-center px-4 py-1 rounded-full bg-white/50 border border-white/10 text-xs sm:text-sm text-white">
+                                {profile.role}
+                            </div>
+
+                            {/* UPDATE CATEGORIES */}
+                            {(profile.upgrade?.question_categories || []).map(
+                                (category) => (
+                                    <span
+                                        key={category}
+                                        className="px-3 py-1 rounded-full bg-green-500/10 border border-green-500/20 text-green-300 text-xs capitalize whitespace-nowrap"
+                                    >
+                                        {category.replaceAll("_", " ")}
+                                    </span>
+                                )
+                            )}
+
+                        </div>
+
+                        {/* EMAIL + PHONE */}
+                        <div className="mt-5 flex flex-wrap justify-center md:justify-start gap-3">
+
+                            {visibility.email && (
+                                <div className="flex items-center gap-2 bg-white/5 border border-white/10 px-4 py-2 rounded-2xl text-sm text-gray-200 backdrop-blur-xl">
+
+                                    <Mail className="w-4 h-4 text-cyan-400 shrink-0" />
+
+                                    <span className="break-all">
+                                        {profile.email}
+                                    </span>
+
+                                </div>
+                            )}
+
+                            {visibility.phone && (
+                                <div className="flex items-center gap-2 bg-white/5 border border-white/10 px-4 py-2 rounded-2xl text-sm text-gray-200 backdrop-blur-xl">
+
+                                    <Phone className="w-4 h-4 text-green-400 shrink-0" />
+
+                                    <span>
+                                        {profile.phone}
+                                    </span>
+
+                                </div>
+                            )}
+
+                        </div>
+
+                        {/* PROFILE ACTION BUTTONS */}
+                       <div className="flex flex-row flex-wrap items-center justify-center md:justify-start gap-2 mt-2">
+                {profile.upgrade?.status === "approved" &&
+                    profile.upgrade?.profile_type === "marketer" && (
+                    <button
+                        type="button"
+                        onClick={async () => {
+                            if (!targetUserId) {
+                                toast.error("User ID not found.");
+                                console.error("Invalid profile:", profile);
+                                return;
+                            }
+
+                            try {
+                                setLoadingMessageId(targetUserId);
+
+                                const { data } = await api.get(
+                                    `/api/create-chat/user/${targetUserId}`
+                                );
+
+                                setActiveChat(data.chat);
+                                setMessages(data.messages);
+
+                                togglePopup();
+
+                            } catch (err) {
+                                console.error("Open chat error:", err.response?.data || err);
+
+                                toast.error(
+                                    err.response?.data?.message ||
+                                    "Failed to open chat"
+                                );
+                            } finally {
+                                setLoadingMessageId(null);
+                            }
+                        }}
+                        disabled={loadingMessageId === targetUserId}
+                        className="inline-flex items-center gap-2 px-2 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white font-semibold text-sm transition"
+                    >
+                        {loadingMessageId === targetUserId ? (
+                            <span className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
                         ) : (
                             <>
-                                <UserMinus size={18} />
-                                Unfollow
+                                <MessageCircle size={15} />
+                                Message
                             </>
                         )}
                     </button>
+                    )}
+                            {/* ASK QUESTION */}
+                            {profile.upgrade?.status === "approved" &&
+                                profile.upgrade?.profile_type === "question_page" && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowAskQuestionModal(true)}
+                                        className="inline-flex items-center justify-center gap-2 px-2 py-2.5 text-sm rounded-xl bg-green-600 hover:bg-green-700 text-white font-semibold text-sm transition whitespace-nowrap"
+                                    >
+                                        <MessageCircle size={15} />
+                                        Ask a Question
+                                    </button>
+                                )}
+
+                            {/* STUDENT FRIEND BUTTON */}
+                            {!isMarketer && showStudentFriend() && (
+                                <StudentAdded
+                                    togglePopup={togglePopup}
+                                    setMessages={setMessages}
+                                    setActiveChat={setActiveChat}
+                                />
+                            )}
+
+                            {/* ADMIN FRIEND BUTTON */}
+                            {!isMarketer && showAdminFriend() && (
+                                <AdminAdded
+                                    togglePopup={togglePopup}
+                                    setMessages={setMessages}
+                                    setActiveChat={setActiveChat}
+                                />
+                            )}
+
+                            {/* FOLLOW BUTTON */}
+                            {showFollowButton && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleFollow(targetUserId)}
+                                    disabled={followLoadingId === targetUserId}
+                                    className="
+                                        px-2 py-1.5
+                                        rounded-lg
+                                        border
+                                        border-blue-600
+                                        text-sm text-white
+                                        font-medium
+                                        disabled:opacity-60
+                                        disabled:cursor-not-allowed
+                                        flex items-center justify-center gap-2
+                                    "
+                                >
+                                    {followLoadingId === targetUserId ? (
+                                        <>
+                                            <span className="w-4 h-4 border-2 border-blue-600 border-t-blue-900 rounded-full animate-spin" />
+                                            Following.
+                                        </>
+                                    ) : (
+                                        "Follow"
+                                    )}
+                                </button>
+                            )}
+
+                            {/* UNFOLLOW BUTTON */}
+                            {!sameUser && isFollowingProfile && (
+                                <button
+                                    type="button"
+                                    onClick={handleUnfollow}
+                                    disabled={unfollowLoading}
+                                    className="inline-flex items-center justify-center gap-2 px-2 text-sm py-2.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-semibold text-sm transition whitespace-nowrap"
+                                >
+                                    {unfollowLoading ? (
+                                        <>
+                                            <span className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
+                                            Unfollowing.
+                                        </>
+                                    ) : (
+                                        <>
+                                            <UserMinus size={15} />
+                                            Unfollow
+                                        </>
+                                    )}
+                                </button>
+                            )}
+
+                        </div>
+
+                        {/* UPGRADED PROFILE INFORMATION */}
+                        {profile.upgrade?.status === "approved" && (
+                            <div className="mt-2">
+                                {profile?.upgrade?.subscription_url && (
+                                    <div className="p-3">
+                                        <p className="text-sm font-bold text-green-700 mb-2">
+                                            Author Profile Link
+                                        </p>
+
+                                        <div className="flex gap-2 items-center">
+                                            <a
+                                                href={profile.upgrade.subscription_url}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="
+                                                    min-w-0 flex-1
+                                                    text-sm text-blue-600
+                                                    hover:text-blue-800
+                                                    hover:underline
+                                                    break-all
+                                                "
+                                            >
+                                                {profile.upgrade.subscription_url}
+                                            </a>
+
+                                            <button
+                                                type="button"
+                                                onClick={async () => {
+                                                    try {
+                                                        await navigator.clipboard.writeText(
+                                                            profile.upgrade.subscription_url
+                                                        );
+
+                                                        toast.success("Link copied successfully.");
+                                                    } catch {
+                                                        toast.error("Unable to copy link.");
+                                                    }
+                                                }}
+                                                className="bg-green-600 hover:bg-green-700 text-white p-2 rounded-lg shrink-0"
+                                                title="Copy author profile link"
+                                            >
+                                                <Copy size={14} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                        
+                                {/* MARKETER */}
+                                            
+                {profile.upgrade?.profile_type === "marketer" && (
+                    <div className="max-w-full">
+
+                        {/* HEADER */}
+                        <div className="flex items-center justify-between gap-3">
+
+                            <p className="text-green-400 text-sm font-semibold flex items-center gap-2">
+                                <BadgeCheck size={18} />
+                                Open for Business
+                            </p>
+
+                            {profile.upgrade.business_description && (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setShowBusinessDescription(prev => !prev)
+                                    }
+                                    className="flex items-center justify-center w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-gray-300 transition"
+                                    aria-label={
+                                        showBusinessDescription
+                                            ? "Hide business description"
+                                            : "Show business description"
+                                    }
+                                >
+                                    {showBusinessDescription ? (
+                                        <ChevronUp size={18} />
+                                    ) : (
+                                        <ChevronDown size={18} />
+                                    )}
+                                </button>
+                            )}
+
+                        </div>
+
+                        {/* BUSINESS DESCRIPTION */}
+                        {showBusinessDescription &&
+                            profile.upgrade.business_description && (
+                                <div className="
+                                    bg-white/5
+                                    border border-white/10
+                                    rounded-2xl
+                                    p-4
+                                    text-gray-200
+                                    text-sm
+                                    leading-relaxed
+                                    whitespace-pre-wrap
+                                    max-h-40
+                                    overflow-y-auto
+                                    overflow-x-hidden
+                                    custom-scrollbar
+                                ">
+                                    {profile.upgrade.business_description}
+                                </div>
+                            )}
+
+                    </div>
                 )}
+
+                            </div>
+                        )}
+
+                    </div>
+
+                </div>
+
             </div>
 
-          </div>
+            {/* OVERLAY */}
+            <div className="absolute inset-0 z-0 bg-gradient-to-t from-black/20 to-transparent pointer-events-none" />
 
         </div>
 
-      </div>
-
-      {/* OVERLAY */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent pointer-events-none" />
+        {/* PROFILE DETAILS */}
+        <BioDataProfile
+            userId={authUser.id}
+            handleToggleVisibility={handleToggleVisibility}
+            profile={profile}
+            visibility={visibility}
+        />
 
     </div>
-
-    {/* PROFILE DETAILS */}
-    <BioDataProfile
-      userId={authUser.id}
-      handleToggleVisibility={handleToggleVisibility}
-      profile={profile}
-      visibility={visibility}
-    />
-
-  </div>
 );
 
    

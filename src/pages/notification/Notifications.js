@@ -4,7 +4,7 @@ import NotificationPage from "./NotificationPage";
 
 export default function Notifications({handleMessageOpen, jobProfile, setJobProfile, fetchJobProfile, show, setShow,
   showSuccessModal, setShowSuccessModal, showAdvertisement, setShowAdvertisement, showJobCreate, setShowJobCreate,
-  handleVideoClick, videoCount
+  handleVideoClick, videoCount, notifications, setNotifications, loading, setLoading
 }) {
 
 
@@ -29,7 +29,11 @@ export default function Notifications({handleMessageOpen, jobProfile, setJobProf
           />
     
     <div className="flex-1 transition-all mx-auto p-4 mt-20 gap-3 flex flex-col">
-     <NotificationPage handleMessageOpen={handleMessageOpen} />
+     <NotificationPage
+     setNotifications={setNotifications}
+      notifications={notifications} loading={loading}
+      setLoading={setLoading}
+     handleMessageOpen={handleMessageOpen} />
       </div>
      
       
@@ -48,7 +52,11 @@ export default function Notifications({handleMessageOpen, jobProfile, setJobProf
 
 
       <div className="flex-1 transition-all p-4 mt-20 gap-3 relative right-4 flex flex-col items-end">
-      <NotificationPage handleMessageOpen={handleMessageOpen} />
+      <NotificationPage
+      setNotifications={setNotifications}
+    notifications={notifications} loading={loading}
+    setLoading={setLoading}
+      handleMessageOpen={handleMessageOpen} />
       </div>
       
     </div>
