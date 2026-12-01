@@ -13,12 +13,13 @@ import {
     X,
 } from "lucide-react";
 import { toast } from "react-toastify";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import api from "../Api/axios";
 
 
 export default function MyAdvertisements() {
 
+    // selected
     const navigate = useNavigate();
 
     const [advertisements, setAdvertisements] =
@@ -240,7 +241,7 @@ export default function MyAdvertisements() {
 
             await api.delete(
 
-                `/api/advertisement/${selectedAdvertisement.id}/visibility`
+                `/api/advertisement/${selectedAdvertisement.id}Vvisibility`
 
             );
 
@@ -484,7 +485,7 @@ export default function MyAdvertisements() {
             mx-auto
             px-3
             sm:px-5
-            pt-8
+            pt-3
             pb-10
         ">
 
@@ -519,7 +520,7 @@ export default function MyAdvertisements() {
                     ">
 
                         Manage your advertisements,
-                        visibility and expiry.
+                    Vvisibility and expiry.
 
                     </p>
 
@@ -556,7 +557,7 @@ export default function MyAdvertisements() {
             </div>
 
 
-            {/* ADVERTISEMENTS */}
+            {/* Visibility */}
 
             <div className="
                 flex
@@ -828,7 +829,22 @@ export default function MyAdvertisements() {
 
 
                                                 {/* STATUS Not selected */}
-
+                                                <div className='inline-flex gap-3 items-center'>
+                                                    {status.type ===
+                                                    "none" && (
+                                                    <Link className="bg-blue-100
+                                                     flex
+                                                    items-center
+                                                    gap-2
+                                                    px-3
+                                                    py-2
+                                                    rounded-full
+                                                    text-sm
+                                                    font-bold
+                                                     text-green-700" to={`/advertisement/${advertisement.id}`}>
+                                                        Select Visibility
+                                                    </Link>
+                                                    )}
                                                 <div className={`
                                                     flex
                                                     items-center
@@ -888,6 +904,7 @@ export default function MyAdvertisements() {
                                                         status.label
                                                     }
 
+                                                </div>
                                                 </div>
 
                                             </div>
@@ -1307,7 +1324,7 @@ export default function MyAdvertisements() {
 
                                 Your advertisement will
                                 be renewed using the same
-                                visibility level.
+                            Vvisibility level.
 
                             </p>
 

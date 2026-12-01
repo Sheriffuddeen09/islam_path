@@ -116,7 +116,7 @@ return (
 }
 return (
 <div className="sm:px-5 sm:pb-10 px-2 pb-8 pt-20">
-<h1 className="sm:text-3xl text-xl font-bold mb-6">
+<h1 className="sm:text-3xl text-xl mt-3 font-bold mb-6">
 Pending Advertisements
 </h1>
 {advertisements.length === 0 ? (
@@ -168,11 +168,9 @@ advertisement.id
 }
 </span>
 </div>
-<p className="">
-{
-advertisement.description
-}
-</p>
+<AdvertisementDescription
+    description={advertisement.description}
+/>
 {/* LINK */}
 {advertisement.link && (
 <a
@@ -419,3 +417,32 @@ Approve
 </div>
 );
 }
+
+const AdvertisementDescription = ({ description }) => {
+    const [expanded, setExpanded] = useState(false);
+
+    const words = (description || "").trim().split(/\s+/);
+    const hasMore = words.length > 350;
+
+    const displayedText = expanded || !hasMore
+        ? description
+        : words.slice(0, 350).join(" ") + "...";
+
+    return (
+        <div className="mt-4">
+            <p className="leading-8 text-sm whitespace-pre-wrap">
+                {displayedText}
+            </p>
+
+            {hasMore && (
+                <button
+                    type="button"
+                    onClick={() => setExpanded(!expanded)}
+                    className="mt-2 text-blue-600 dark:text-blue-400 font-semibold text-sm hover:underline"
+                >
+                    {expanded ? "See Less" : "See More"}
+                </button>
+            )}
+        </div>
+    );
+};

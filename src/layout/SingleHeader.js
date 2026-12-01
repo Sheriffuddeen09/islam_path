@@ -235,7 +235,7 @@ useEffect(() => {
             `}
         >
           
-          {/* Menu Top */}
+          {/* Menu Top Islam */}
           <div className='sm:hidden block'>
             
             <nav className='flex flex-row py-1 px-3 justify-between items-center md:mx-3 lg:mx-7'>
@@ -1237,7 +1237,7 @@ useEffect(() => {
 
                         {/* Title */}
                         <h2 className="text-xl font-bold text-center mt-5">
-                            Islam Path of Knowledge App
+                            Al-Islami App
                         </h2>
 
                         {/* Message */}

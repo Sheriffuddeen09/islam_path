@@ -177,7 +177,7 @@ useEffect(() => {
 
     const checkMobile = (
       <div>
-         {/* • */}
+         {/* Islam • */}
       {isLoggedin && user ? (
         <div className='flex flex-row bg-gray-900 h-24 md:h-32 justify-between items-center p-3 rounded-lg'>
           <div className='inline-flex gap-2 md:gap-4 items-start'>
@@ -237,7 +237,7 @@ useEffect(() => {
             `}
         >
           
-
+{/*  */}
           <nav className='flex flex-row justify-between items-center lg:mx-7'>
                      <div className='hidden sm:block'>
                         <div className='inline-flex items-center gap-6'>
@@ -1226,7 +1226,7 @@ useEffect(() => {
 
                         {/* Title */}
                         <h2 className="text-xl font-bold text-center mt-5">
-                            Islam Path of Knowledge App
+                            Al-Islami App
                         </h2>
 
                         {/* Message */}

@@ -183,6 +183,7 @@ function App() {
     const [jobs, setJobs] = useState([]);
     const [proposals, setProposals] = useState([]);
     const [loadingProposal, setLoadingProposal] = useState(false)
+    const [categories, setCategories] = useState([]);
 
     // Notification
 
@@ -654,6 +655,25 @@ const previousReel = () => {
     }, []);
 
 
+    
+    
+    const fetchCategories = async () => {
+    
+        try {
+    
+            const res = await api.get("/api/job-categories");
+    
+            setCategories(res.data.categories);
+    
+        } catch (err) {
+    
+            console.log(err);
+    
+        }
+    
+    };
+    
+  
     const fetchJobs = async (category = "", keyword = "") => {
     
         setLoading(true);
@@ -683,6 +703,16 @@ const previousReel = () => {
         }
     
     };
+
+      
+    useEffect(() => {
+    
+        fetchCategories();
+    
+        fetchJobs();
+    
+    }, []);
+
 
      const fetchNotifications = async () => {
       setLoading(true);
@@ -1079,7 +1109,7 @@ const previousReel = () => {
       <Routes>
 
       <Route
-          path="/user/dashboard"
+          path="/student/dashboard"
           element={
             <ProtectedRoute allowedRoles={["student"]}>
               <StudentDashboard onCreated={handleVideoCreated} handlePostCreated={handlePostCreated} user={user} setUser={setUser}
@@ -1313,7 +1343,7 @@ const previousReel = () => {
       <Route
         path="/job-finder"
         element={<ProtectedRoute><Jobs 
-        setJobs={setJobs} jobs={jobs} loading={loadingJob} fetchJobs={fetchJobs}
+        setJobs={setJobs} jobs={jobs} loading={loadingJob} fetchJobs={fetchJobs} categories={categories}
         /></ProtectedRoute>}
         />
 

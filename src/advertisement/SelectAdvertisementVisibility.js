@@ -822,10 +822,7 @@ export default function SelectAdvertisementVisibility() {
                         "image" && (
 
                         <img
-                            src={`
-                                http://localhost:8000/storage/
-                                ${advertisement.media}
-                            `}
+                            src={`http://localhost:8000/storage/${advertisement.media}`}
                             alt={
                                 advertisement.title
                             }
@@ -923,17 +920,9 @@ export default function SelectAdvertisementVisibility() {
                         </h2>
 
 
-                        <p className="
-                            mt-4
-                            leading-8
-                        
-                        ">
-
-                            {
-                                advertisement.description
-                            }
-
-                        </p>
+                        <AdvertisementDescription
+                            description={advertisement.description}
+                        />
 
 
                         {advertisement.visibility_unlocked && (
@@ -2131,3 +2120,32 @@ export default function SelectAdvertisementVisibility() {
     );
 
 }
+
+const AdvertisementDescription = ({ description }) => {
+    const [expanded, setExpanded] = useState(false);
+
+    const words = (description || "").trim().split(/\s+/);
+    const hasMore = words.length > 350;
+
+    const displayedText = expanded || !hasMore
+        ? description
+        : words.slice(0, 350).join(" ") + "...";
+
+    return (
+        <div className="mt-4">
+            <p className="leading-8 text-sm whitespace-pre-wrap">
+                {displayedText}
+            </p>
+
+            {hasMore && (
+                <button
+                    type="button"
+                    onClick={() => setExpanded(!expanded)}
+                    className="mt-2 text-blue-600 dark:text-blue-400 font-semibold text-sm hover:underline"
+                >
+                    {expanded ? "See Less" : "See More"}
+                </button>
+            )}
+        </div>
+    );
+};

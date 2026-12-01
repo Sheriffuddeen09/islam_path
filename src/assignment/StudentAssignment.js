@@ -388,7 +388,6 @@ const handleStart = async () => {
 
 
   /* ------------------ UI GUARD ------------------ */
-  if (loading || !assignment) return null;
 
   if (loading)
     return (
@@ -418,7 +417,7 @@ const handleStart = async () => {
     <div className="sticky top-0 z-40 bg-[var(--bg-color)] text-[var(--text-color)] shadow-sm">
       <div className="max-w-5xl mx-auto flex items-center justify-between px-4 py-3">
         <h1 className="sm:text-lg font-semibold text-sm font-semibold">
-          ISLAM PATH OF KNOWLEDGE
+          Al-ISLAMI
         </h1>
 
         <button

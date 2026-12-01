@@ -1,4 +1,3 @@
-
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../../Api/axios";
@@ -294,22 +293,24 @@ const NotificationPage = ({
         const action = n?.action || "";
 
         // New job
-        if (n.type === "new_job") {
-            const title =
-                data.title ||
-                names[0] ||
-                "A new job";
+            if (n.type === "new_job") {
+                const companyName =
+                    data.company_name || names[0] || "A company";
 
-            return (
-                <>
-                    <span className="font-semibold text-blue-600">
-                        {title}
-                    </span>{" "}
-                    is now available
-                </>
-            );
-        }
+                const title = data.title || "a new job";
 
+                return (
+                    <>
+                        <span className="font-semibold text-blue-600">
+                            {companyName}
+                        </span>{" "}
+                        posted a new job:{" "}
+                        <span className="font-semibold">
+                            {title}
+                        </span>
+                    </>
+                );
+            }
         // Advertisement expired
         if (n.type === "advertisement_visibility_expired") {
             const title =
@@ -402,98 +403,74 @@ const NotificationPage = ({
     // ---------------------------------------
     // Handle notification click
     // ---------------------------------------
-    const handleClick = async (notification) => {
-        if (!notification?.id) return;
+    const handleClick = (notification) => {
+    if (!notification?.id) return;
 
-        // 1. Mark notification as read
-        try {
-            await api.post(
-                `/api/notifications/read/${notification.id}`
+    // 1. Update the UI immediately (optimistic update).
+    setNotifications?.((prev) => {
+        if (Array.isArray(prev)) {
+            return prev.map((n) =>
+                n.id === notification.id
+                    ? { ...n, read: true }
+                    : n
             );
+        }
 
-            setNotifications?.((prev) => {
-                if (Array.isArray(prev)) {
-                    return prev.map((n) =>
-                        n.id === notification.id
-                            ? { ...n, read: true }
-                            : n
-                    );
-                }
+        if (Array.isArray(prev?.notifications)) {
+            return {
+                ...prev,
+                notifications: prev.notifications.map((n) =>
+                    n.id === notification.id
+                        ? { ...n, read: true }
+                        : n
+                ),
+            };
+        }
 
-                // Also support a parent state shaped as { notifications: [] }.
-                if (Array.isArray(prev?.notifications)) {
-                    return {
-                        ...prev,
-                        notifications: prev.notifications.map((n) =>
-                            n.id === notification.id
-                                ? { ...n, read: true }
-                                : n
-                        ),
-                    };
-                }
+        return prev;
+    });
 
-                return prev;
-            });
-        } catch (error) {
+    // 2. Navigate immediately.
+    if (
+        notification.type === "chat_blocked" ||
+        notification.type === "chat_unblocked"
+    ) {
+        const data = parseData(notification);
+
+        if (data.other_user_id && handleMessageOpen) {
+            handleMessageOpen(data.other_user_id);
+        }
+    } else if (notification.redirect_url) {
+        let cleanUrl = String(notification.redirect_url).trim();
+
+        if (cleanUrl.startsWith(window.location.origin)) {
+            cleanUrl = cleanUrl.replace(window.location.origin, "");
+        }
+
+        cleanUrl = cleanUrl.replace(/^\\+/, "");
+
+        if (!cleanUrl.startsWith("/")) {
+            cleanUrl = `/${cleanUrl}`;
+        }
+
+        cleanUrl = cleanUrl.replace(/^\/+/, "/");
+
+        navigate(cleanUrl);
+    }
+
+    // 3. Mark as read in the background.
+    api.post(`/api/notifications/read/${notification.id}`)
+        .catch((error) => {
             console.error(
                 "Could not mark notification as read:",
                 error
             );
-        }
+        });
+};
 
-        // 2. Chat block / unblock
-        if (
-            notification.type === "chat_blocked" ||
-            notification.type === "chat_unblocked"
-        ) {
-            const data = parseData(notification);
-            const otherUserId = data.other_user_id;
-
-            if (otherUserId && handleMessageOpen) {
-                handleMessageOpen(otherUserId);
-            }
-
-            return;
-        }
-
-        // 3. Navigate
-        if (notification.redirect_url) {
-            let cleanUrl = String(
-                notification.redirect_url
-            ).trim();
-
-            try {
-                // Remove frontend origin if a full URL was returned.
-                if (cleanUrl.startsWith(window.location.origin)) {
-                    cleanUrl = cleanUrl.replace(
-                        window.location.origin,
-                        ""
-                    );
-                }
-
-                // Remove accidental leading backslashes.
-                cleanUrl = cleanUrl.replace(/^\\+/, "");
-
-                // Make sure React Router receives a leading slash.
-                if (!cleanUrl.startsWith("/")) {
-                    cleanUrl = `/${cleanUrl}`;
-                }
-
-                // Remove duplicate leading slashes.
-                cleanUrl = cleanUrl.replace(/^\/+/, "/");
-
-                navigate(cleanUrl);
-            } catch (error) {
-                console.error(
-                    "Notification navigation failed:",
-                    error
-                );
-            }
-        }
-    };
 
     // ---------------------------------------
-    // Loading skeleton
+    // Loading skeleton is now available
     // ---------------------------------------
     if (loading) {
         return (
@@ -597,7 +574,7 @@ const NotificationPage = ({
                                         {renderMessage(n)}
                                     </p>
 
-                                    <span className="text-xs mt-1 block text-gray-500">
+                                    <span className="text-xs mt-1 block">
                                         {formatDate(n.created_at)}
                                     </span>
                                 </div>

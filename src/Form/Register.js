@@ -16,7 +16,7 @@ import "react-phone-input-2/lib/style.css";
 import toast from "react-hot-toast";
 
 
-
+// Islam
 const texts = [
     {
       id: 1,
@@ -1165,7 +1165,7 @@ const handleRegister = async () => {
             I have read and agree to the{" "}
             <span className="font-semibold text-blue-500">Terms and Islamic Privacy Policy</span>,
             which ensures that this platform —
-            <span className="font-semibold text-blue-500">Islam Path of Knowledge</span> — operates
+            <span className="font-semibold text-blue-500">Al-Islami</span> — operates
             according to Islamic values and principles. By continuing, I acknowledge that:
             <ul className="list-disc ml-6 mt-2  text-[var(--text-color)]">
               <li>All shared content must be respectful and within the bounds of Islamic teachings.</li>

@@ -8,41 +8,16 @@ import api from "../Api/axios";
 import { Search, X } from "lucide-react";
 
 
-export default function Jobs({loading, jobs, fetchJobs}){
+export default function Jobs({loading, jobs, categories, fetchJobs}){
 
 
 
-const [categories, setCategories] = useState([]);
 
-const [search, setSearch] = useState("");
-const [selectedCategory, setSelectedCategory] = useState(null);
+const [search, setSearch] = useState(""); 
 
 const [showCategoryModal, setShowCategoryModal] = useState(false);
-
-const fetchCategories = async () => {
-
-    try {
-
-        const res = await api.get("/api/job-categories");
-
-        setCategories(res.data.categories);
-
-    } catch (err) {
-
-        console.log(err);
-
-    }
-
-};
-
-
-useEffect(() => {
-
-    fetchCategories();
-
-    fetchJobs();
-
-}, []);
+const [selectedCategory, setSelectedCategory] = useState(null);
+    
 
 
 const handleSearch = () => {

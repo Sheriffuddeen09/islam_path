@@ -55,24 +55,13 @@ const [followedUserIds, setFollowedUserIds] = useState([]);
 const [followIdsLoaded, setFollowIdsLoaded] = useState(false);
 const [followLoadingId, setFollowLoadingId] = useState(null);
 
+
+
+
 const loggedInUser = authUser ?? user;
 
-// Supports both profile.id and profile.user.id
-const targetProfile = profile?.user ?? profile;
+// The user who owns the content being displayed
 
-const targetUserId = Number(targetProfile?.id);
-const loggedInUserId = Number(loggedInUser?.id);
-
-const sameUser =
-    loggedInUserId === targetUserId && loggedInUserId > 0;
-
-const sameRole =
-    String(loggedInUser?.role ?? "").toLowerCase() ===
-    String(targetProfile?.role ?? "").toLowerCase();
-
-const validRole = ["admin", "student"].includes(
-    String(loggedInUser?.role ?? "").toLowerCase()
-);
 
 useEffect(() => {
     let cancelled = false;
@@ -111,19 +100,27 @@ useEffect(() => {
     };
 }, [loggedInUser?.id]);
 
+const targetProfile = profile?.user ?? profile;
 
-const initialChatUserIdsRef = useRef(null);
+const targetUserId = Number(targetProfile?.id);
+const loggedInUserId = Number(loggedInUser?.id);
 
-useEffect(() => {
-    if (!Array.isArray(chats)) return;
+const sameUser =
+    loggedInUserId > 0 &&
+    loggedInUserId === targetUserId;
 
-    // Capture only once, before newly created chats are added.
-    if (initialChatUserIdsRef.current !== null) return;
+// Check approved upgrade
+const isProfileUpgraded =
+    String(targetProfile?.upgrade?.status ?? "").toLowerCase() === "approved";
 
-    const ids = new Set();
+// Check chat list
+const isUserInChatList = (userId) => {
+    if (!userId || !Array.isArray(chats)) return false;
 
-    chats.forEach((chat) => {
-        [
+    const targetId = Number(userId);
+
+    return chats.some((chat) => {
+        const ids = [
             chat?.teacher_id,
             chat?.student_id,
             chat?.user_one_id,
@@ -139,62 +136,22 @@ useEffect(() => {
                 : []),
         ]
             .filter(id => id !== null && id !== undefined)
-            .forEach(id => ids.add(Number(id)));
-    });
-
-    initialChatUserIdsRef.current = ids;
-}, [chats]);
-
-
-
-
-const isUserInChatList = (userId) => {
-    if (!userId || !Array.isArray(chats)) {
-        return false;
-    }
-
-    const targetId = Number(userId);
-
-    return chats.some((chat) => {
-        const ids = [
-            chat?.teacher_id,
-            chat?.student_id,
-            chat?.user_one_id,
-            chat?.user_two_id,
-
-            chat?.teacher?.id,
-            chat?.student?.id,
-            chat?.user_one?.id,
-            chat?.user_two?.id,
-
-            chat?.other_user?.id,
-            chat?.other?.id,
-
-            ...(Array.isArray(chat?.users)
-                ? chat.users.map((u) => u?.id)
-                : []),
-        ]
-            .filter((id) => id !== null && id !== undefined)
             .map(Number);
 
         return ids.includes(targetId);
     });
 };
 
-
-const alreadyFollowing = followedUserIds.includes(targetUserId);
-
-const targetWasInChatList =
-    initialChatUserIdsRef.current?.has(targetUserId) ?? false;
+const alreadyFollowing = Array.isArray(followedUserIds) &&
+    followedUserIds.some(id => Number(id) === targetUserId);
 
 const showFollowButton = Boolean(
     followIdsLoaded &&
-    loggedInUser?.id &&
+    loggedInUserId > 0 &&
     targetUserId > 0 &&
     !sameUser &&
-    sameRole &&
-    validRole &&
-    !targetWasInChatList &&
+    isProfileUpgraded &&
+    !isUserInChatList(targetUserId) &&
     !alreadyFollowing
 );
 

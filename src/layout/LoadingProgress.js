@@ -21,7 +21,7 @@ export default function LoadingProgress() {
    return (
         <div className="flex min-h-screen items-center justify-center bg-[var(--bg-color)] text-[var(--text-color)] px-4">
 
-            <div className="w-52">
+            <div className="w-44">
 
                 {/* DIAMOND */}
                 <div className="flex justify-center mb-2">
@@ -52,7 +52,7 @@ export default function LoadingProgress() {
                     <span
                         className="text-4xl font-bold"
                         style={{
-                            fontFamily: "'Great Vibes', cursive",
+                            fontFamily: "cursive",
                         }}
                     >
                         Al-Islami

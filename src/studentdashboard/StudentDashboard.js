@@ -723,8 +723,9 @@ const upgradeRequiredItems = [16, 17, 18, 19];
                       </button>
 
                       <div className="text-lg whitespace-nowrap font-bold flex items-center gap-2 mb-8 sm:mt-6 mt-4">
-                        <span className="text-purple-900">Islam Path</span>
-                        <span>Of Knowledge</span>
+                        <span className="text-purple-400">Al</span>
+                        <span>•</span>
+                        <span>Islam</span>
                       </div>
 
                       <h3 className="text-xs text-purple-900 font-bold mb-2">GENERAL</h3>
