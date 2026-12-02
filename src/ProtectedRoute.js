@@ -109,17 +109,17 @@ if (loading) {
                     </div>
                 </div>
 
-                {/* APP NAME */}
-                <div className="text-center mb-2">
-                    <span
-                        className="text-4xl font-bold"
-                        style={{
-                            fontFamily: "cursive",
-                        }}
-                    >
-                        Al-Islami
-                    </span>
-                </div>
+                {/* APP NAME */} 
+            <div className="text-center mb-2">
+                <span
+                    className="text-4xl font-bold italic"
+                    style={{
+                        fontFamily: "'Brush Script MT', cursive",
+                    }}
+                >
+                    al-Islami
+                </span>
+            </div>
 
                 {/* PROGRESS BAR */}
                 <div className="relative h-2 w-full rounded-full bg-blue-100/20 border border-blue-400/40 overflow-hidden">

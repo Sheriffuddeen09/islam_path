@@ -154,7 +154,7 @@ useEffect(() => {
         <div className='relative'>
         <Link
           to={dashboardLink}
-          className="bg-gray-800 text-2xl font-bold text-white px-2 w-10 h-10 py-2 rounded-full  hover:bg-gray-900"
+          className="bg-gray-800 uppercase text-2xl font-bold text-white px-2 w-10 h-10 py-2 rounded-full  hover:bg-gray-900"
         >
           {user?.first_name[0]}{user?.last_name[0]}
           
@@ -181,7 +181,7 @@ useEffect(() => {
           <div className='inline-flex gap-2 md:gap-4 items-start'>
           <Link
             to={dashboardLink}
-            className="bg-gray-800 text-4xl uppercase font-bold text-white px-2 w-16 h-16 py-2 rounded-full  hover:bg-gray-900"
+            className="bg-gray-800 uppercase text-4xl uppercase font-bold text-white px-2 w-16 h-16 py-2 rounded-full  hover:bg-gray-900"
           >
             {user?.first_name[0]}{user?.last_name[0]}
             

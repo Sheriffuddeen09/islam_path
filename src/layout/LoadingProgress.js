@@ -50,12 +50,12 @@ export default function LoadingProgress() {
                 {/* APP NAME */}
                 <div className="text-center mb-2">
                     <span
-                        className="text-4xl font-bold"
+                        className="text-4xl font-bold italic"
                         style={{
-                            fontFamily: "cursive",
+                            fontFamily: "'Brush Script MT', cursive",
                         }}
                     >
-                        Al-Islami
+                        al-Islami
                     </span>
                 </div>
 

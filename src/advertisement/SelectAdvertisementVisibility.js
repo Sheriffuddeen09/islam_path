@@ -2125,11 +2125,11 @@ const AdvertisementDescription = ({ description }) => {
     const [expanded, setExpanded] = useState(false);
 
     const words = (description || "").trim().split(/\s+/);
-    const hasMore = words.length > 350;
+    const hasMore = words.length > 70;
 
     const displayedText = expanded || !hasMore
         ? description
-        : words.slice(0, 350).join(" ") + "...";
+        : words.slice(0, 70).join(" ") + "...";
 
     return (
         <div className="mt-4">

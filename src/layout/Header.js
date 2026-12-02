@@ -156,7 +156,7 @@ useEffect(() => {
         <div className='relative'>
         <Link
           to={dashboardLink}
-          className="bg-gray-800 text-2xl font-bold text-white px-2 w-10 h-10 py-2 rounded-full  hover:bg-gray-900"
+          className="bg-gray-800 uppercase text-2xl font-bold text-white px-2 w-10 h-10 py-2 rounded-full  hover:bg-gray-900"
         >
           {user?.first_name[0]}{user?.last_name[0]}
           
@@ -183,14 +183,14 @@ useEffect(() => {
           <div className='inline-flex gap-2 md:gap-4 items-start'>
           <Link
             to={dashboardLink}
-            className="bg-gray-800 text-4xl uppercase font-bold text-white px-2 w-16 h-16 py-2 rounded-full  hover:bg-gray-900"
+            className="bg-gray-800 uppercase text-4xl uppercase font-bold text-white px-2 w-16 h-16 py-2 rounded-full  hover:bg-gray-900"
           >
             {user?.first_name[0]}{user?.last_name[0]}
             
           </Link>
           <div>
 
-          <p className='text-white text-xl font-bold uppercase whitespace-wrap'>{user?.first_name} • {user?.last_name}</p>
+          <p className='text-white uppercase text-xl font-bold uppercase whitespace-wrap'>{user?.first_name} • {user?.last_name}</p>
          <Link to={dashboardLink} className='inline-flex items-center md:mt-1 hover:bg-gray-200 mt-2 rounded gap-1
           font-bold text-sm md:text-xl'>
               <LayoutDashboard width={18}/>  Dashboard
@@ -584,7 +584,7 @@ useEffect(() => {
                             className="
                               bg-gray-800
                               md:w-12 md:h-12 w-9 h-9
-                              rounded-full
+                              rounded-full 
                               flex items-center justify-center
                               text-white
                               md:text-2xl text-xl
